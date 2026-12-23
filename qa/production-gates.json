@@ -5,7 +5,7 @@
     {
       "id": "browser-accessibility",
       "status": "blocked",
-      "evidence": "Real Chromium desktop/mobile workflow, keyboard and accessibility checks not yet run; browser executable unavailable."
+      "evidence": "W13 improves keyboard/focus and responsive source, expands browser QA script; Chromium launcher failed because executable is missing. Real browser and assistive-technology acceptance pending."
     },
     {
       "id": "identity-and-access",
@@ -15,7 +15,7 @@
     {
       "id": "hosting-and-secrets",
       "status": "blocked",
-      "evidence": "Isolated staging infrastructure, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed."
+      "evidence": "W13 isolated local candidate package and tamper rejection verified; hosted staging, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed."
     },
     {
       "id": "privacy-and-contract",

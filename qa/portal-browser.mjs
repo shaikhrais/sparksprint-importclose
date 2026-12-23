@@ -1,26 +1,60 @@
-// Optional browser QA, using locally installed Playwright/Chromium. No installation or network.
+// Real browser QA: locally installed Playwright and Chromium only; no provider or external traffic.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');
+import {mkdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {createPortal} from '../src/portal.ts';
-const p=createPortal(false);await new Promise(resolve=>p.server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+p.server.address().port;
+const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
-const errors=[];const desktop=await browser.newPage({viewport:{width:1440,height:960}});desktop.on('pageerror',e=>errors.push(e.message));
-const open=async(page,persona)=>{await page.locator('#persona').selectOption(persona);await page.getByRole('button',{name:'Open workspace'}).click();await page.locator('#workspace').waitFor({state:'visible'});};
-async function waitStatus(page,txt){await page.waitForFunction(t=>document.getElementById('status').textContent.includes(t),txt)}
+let p;
 try{
- await desktop.goto(base);await open(desktop,'admin-a');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();
- await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).click();await waitStatus(desktop,'Sample workflow step completed');
- await desktop.getByRole('button',{name:'2. Approve mappings & promote'}).click();await waitStatus(desktop,'Sample workflow step completed');
- await desktop.getByRole('button',{name:'3. Run reconciliation'}).click();await waitStatus(desktop,'Sample workflow step completed');
+ p=createPortal(false);await new Promise((resolve,reject)=>{p.server.once('error',reject);p.server.listen(0,'127.0.0.1',resolve)});const base='http://127.0.0.1:'+p.server.address().port;
+ const errors=[],external=[];
+ const watch=async page=>{
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{if(new URL(route.request().url()).origin===base)return route.continue();external.push(route.request().url());return route.abort()});
+  return page;
+ };
+ const desktop=await watch(await browser.newPage({viewport:{width:1440,height:960}}));
+ const open=async(page,persona)=>{await page.locator('#persona').selectOption(persona);await page.getByRole('button',{name:'Open workspace'}).click();await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#switch').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('switch').disabled);};
+ const step=async(page,label,path)=>{
+  const response=page.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');
+  await page.getByRole('button',{name:label,exact:true}).click();assert.equal((await response).status(),200);
+  await page.waitForFunction(()=>!document.getElementById('switch').disabled&&document.getElementById('status').textContent.includes('Sample workflow step completed'));
+ };
+ const snapshot=async(page,file)=>{if(process.env.QA_SCREENSHOTS){mkdirSync(process.env.QA_SCREENSHOTS,{recursive:true,mode:0o700});await page.screenshot({path:join(process.env.QA_SCREENSHOTS,file),fullPage:true})}};
+ const noOverflow=async page=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+ await desktop.goto(base);
+ await desktop.keyboard.press('Tab');assert.equal(await desktop.evaluate(()=>document.activeElement?.textContent),'Skip to main content');await desktop.keyboard.press('Enter');
+ assert.equal(await desktop.evaluate(()=>document.activeElement?.id),'main');
+ await open(desktop,'admin-a');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();
+ assert.equal(await desktop.getByLabel('Reconciliation as of').count(),1);
+ assert.equal(await desktop.getByRole('button',{name:'2. Approve mappings & promote'}).isDisabled(),true);
+ await step(desktop,'1. Stage 16 sample files','/api/stage');await step(desktop,'2. Approve mappings & promote','/api/promote');await step(desktop,'3. Run reconciliation','/api/reconcile');
  await desktop.getByRole('button',{name:'Overview',exact:true}).click();await desktop.getByText('CAD 23,110.00',{exact:true}).waitFor();
- assert.equal(await desktop.locator('.layer-row').count(),10);
- await desktop.screenshot({path:'/tmp/importclose-admin-desktop.png',fullPage:true});
- await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByRole('button',{name:'View evidence'}).first().click();await desktop.getByRole('button',{name:'Load normalized source rows'}).click();await desktop.getByRole('button',{name:'Load normalized source rows'}).waitFor({state:'visible'});await desktop.waitForFunction(()=>document.querySelector('#detail button[disabled]')!==null);
- await desktop.getByRole('button',{name:'Reviewed (sample)',exact:true}).click();await waitStatus(desktop,'Review event recorded');await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();
- await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();assert.equal(await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).count(),0);
- await open(desktop,'admin-b');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).click();await waitStatus(desktop,'Sample workflow step completed');await desktop.getByRole('button',{name:'2. Approve mappings & promote'}).click();await waitStatus(desktop,'Sample workflow step completed');await desktop.getByRole('button',{name:'3. Run reconciliation'}).click();await waitStatus(desktop,'Sample workflow step completed');
- const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1});mobile.on('pageerror',e=>errors.push(e.message));await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
- assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);await mobile.screenshot({path:'/tmp/importclose-customer-mobile.png',fullPage:true});await mobile.getByRole('button',{name:'Landed cost',exact:true}).click();await mobile.getByText('CAD 33.12',{exact:true}).waitFor();assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.deepEqual(errors,[]);
- console.log('Desktop admin full stage/promote/reconcile/evidence/review; customer read-only review; second tenant clean mobile, cost view and no overflow: PASS');
-}finally{await browser.close();await p.close()}
+ assert.equal(await desktop.locator('.layer-row').count(),10);assert.equal(await desktop.locator('[aria-current="page"]').textContent(),'Overview');
+ await noOverflow(desktop);await snapshot(desktop,'admin-desktop.png');
+ await desktop.getByRole('button',{name:'Review queue',exact:true}).click();
+ const first=desktop.getByRole('button',{name:'View evidence'}).first();await first.click();
+ const dialog=desktop.getByRole('dialog');await dialog.waitFor();assert.ok(await dialog.getAttribute('aria-labelledby'));assert.equal(await desktop.evaluate(()=>document.activeElement?.id),'close');
+ await desktop.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await first.evaluate(el=>el===document.activeElement),true);
+ await first.click();const load=dialog.getByRole('button',{name:'Load normalized source rows'});const evidenceResponse=desktop.waitForResponse(r=>new URL(r.url()).pathname==='/api/evidence');await load.click();assert.equal((await evidenceResponse).status(),200);
+ await dialog.locator('.evidence-row code').filter({hasText:'{'}).first().waitFor();await snapshot(desktop,'admin-evidence.png');
+ await dialog.getByRole('button',{name:'Reviewed (sample)',exact:true}).click();await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('Review event recorded'));await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();
+ await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
+ await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();assert.equal(await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).count(),0);
+ await desktop.getByRole('button',{name:'Close workspace'}).click();await desktop.locator('#welcome').waitFor();assert.equal(await desktop.locator('#content').textContent(),'');assert.equal(await desktop.evaluate(async()=> (await fetch('/api/dashboard')).status),401);
+ await open(desktop,'admin-b');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();
+ await step(desktop,'1. Stage 16 sample files','/api/stage');await step(desktop,'2. Approve mappings & promote','/api/promote');await step(desktop,'3. Run reconciliation','/api/reconcile');
+ for(const width of [320,390,768]){
+  const mobile=await watch(await browser.newPage({viewport:{width,height:844},isMobile:width<768,deviceScaleFactor:1,hasTouch:width<768}));
+  try{
+   await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
+   await noOverflow(mobile);await snapshot(mobile,'customer-'+width+'.png');
+   for(const nav of ['Service layers','Review queue','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
+   await mobile.getByRole('button',{name:'Close workspace'}).click();await mobile.locator('#welcome').waitFor();assert.equal(await mobile.locator('#content').textContent(),'');
+  }finally{await mobile.close()}
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+}finally{await browser.close();if(p)await p.close()}

@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let data=null,view='overview',filter='all',busy=false;
+let opener=null;
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const add=(p,...nodes)=>{p.append(...nodes);return p};
 const badge=(s,kind='')=>el('span',s,'pill '+kind);
@@ -12,18 +13,18 @@ const money=(minor,currency='CAD')=>{if(minor===null||minor===undefined)return '
 const num=x=>x===null||x===undefined?'Unknown':BigInt(x).toLocaleString('en-CA');
 const name=x=>data?.layers.find(l=>l[0]===x)?.[1]??x;
 const status=(msg='')=>$('status').textContent=msg;
-async function api(path,method='GET',payload){const r=await fetch(path,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();if(!r.ok)throw Error(phrase(j.error));return j}
-function setBusy(v){busy=v;$('switch').disabled=v;$('refresh').disabled=v;document.querySelectorAll('[data-action]').forEach(b=>b.disabled=v||b.dataset.disabled==='true')}
-async function task(fn){if(busy)return;setBusy(true);try{await fn()}catch(e){status('Action failed: '+e.message)}finally{setBusy(false)}}
-async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('mode').textContent=data.mode==='admin'?'ADMIN · SAMPLE PROCESSING':'CUSTOMER · SAMPLE REPORT';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Normalized sample data · as of '+data.as_of+' · no live connections';render()}
+async function api(path,method='GET',payload){const r=await fetch(path,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();if(!r.ok){const e=Error(phrase(j.error));e.status=r.status;throw e}return j}
+function setBusy(v){busy=v;$('switch').disabled=v;$('persona').disabled=v;$('logout').disabled=v;$('refresh').disabled=v;$('workspace').setAttribute('aria-busy',String(v));document.querySelectorAll('[data-action]').forEach(b=>b.disabled=v||b.dataset.disabled==='true')}
+async function task(fn){if(busy)return;setBusy(true);try{await fn()}catch(e){if(e.status===401){resetWorkspace();status('Workspace session expired. Open a sample workspace again.');$('persona').focus()}else status('Action failed: '+e.message)}finally{setBusy(false)}}
+async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('logout').hidden=false;$('mode').textContent=data.mode==='admin'?'ADMIN · SAMPLE PROCESSING':'CUSTOMER · SAMPLE REPORT';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Normalized sample data · as of '+data.as_of+' · no live connections';render()}
 const reports=()=>data.reports??[];
 const rollup=()=>reports().find(r=>r.rule_group==='cost_audit')?.outputs;
 const findings=()=>reports().flatMap(r=>r.findings.map(f=>({...f,run_id:r.run_id})));
 const review=f=>data.reviews.find(r=>r.run_id===f.run_id&&r.issue_id===f.issue_id)?.state??'candidate_review';
 const costRows=()=>rollup()?.landed_costs??[];
-function changeView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));render()}
+function changeView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});render()}
 function metric(title,value,note){return add(el('article',undefined,'metric'),el('span',title),el('strong',value),el('small',note))}
-function table(headers,rows){const t=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>tr.append(el('th',h)));head.append(tr);t.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(item=>{const td=el('td');td.append(item instanceof Node?item:document.createTextNode(String(item??'—')));tr.append(td)});body.append(tr)});t.append(body);return add(el('div',undefined,'table-wrap'),t)}
+function table(headers,rows){const t=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>{const th=el('th',h);th.scope='col';tr.append(th)});head.append(tr);t.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(item=>{const td=el('td');td.append(item instanceof Node?item:document.createTextNode(String(item??'—')));tr.append(td)});body.append(tr)});t.append(body);const wrap=add(el('div',undefined,'table-wrap'),t);wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers.join(', '));return wrap}
 function layersList(){
  const list=el('div',undefined,'layer-list'),summary=rollup()?.layer_summary??[];
  for(const [id,label] of data.layers){const v=summary.find(x=>x.layer===id);const labelBtn=button(label,()=>{filter=id;changeView('issues')},'');list.append(add(el('div',undefined,'layer-row'),labelBtn,badge(v?phrase(v.state):'Not evaluated',v?.state==='evaluated_available_records'?'good':'warn'),el('span',v?.candidate_count??'—','count')))}
@@ -46,29 +47,39 @@ function costs(){
 function process(){
  const content=add(el('div'),panel('Source-to-report workflow',processFlow(),el('p','Only the bundled, fictional CSV sources are accepted. Real file uploads and provider access are disabled.')));
  if(data.mode==='admin'){
-  const controls=el('div',undefined,'controls'),date=el('input');date.type='date';date.value=data.as_of;date.id='as-of';
+  const controls=el('div',undefined,'controls'),date=el('input');date.type='date';date.value=data.as_of;date.id='as-of';const dateLabel=el('label','Reconciliation as of');dateLabel.htmlFor=date.id;
   const action=(label,path,payload,disabled=false)=>{const b=button(label,()=>task(async()=>{status('Processing sample records…');const result=await api(path,'POST',payload());await refresh();status(result.reused||result.duplicate?'Existing verified sample result reused.':'Sample workflow step completed.') }),'primary');b.dataset.action='true';b.dataset.disabled=String(disabled);b.disabled=disabled;return b};
-  controls.append(action('1. Stage 16 sample files','/api/stage',()=>({})),action('2. Approve mappings & promote','/api/promote',()=>({}),data.progress.staged!==data.progress.expected),add(el('label','Reconciliation as of'),date),action('3. Run reconciliation','/api/reconcile',()=>({as_of:date.value}),data.progress.promoted!==data.progress.expected));
+  controls.append(action('1. Stage 16 sample files','/api/stage',()=>({})),action('2. Approve mappings & promote','/api/promote',()=>({}),data.progress.staged!==data.progress.expected),add(dateLabel,date),action('3. Run reconciliation','/api/reconcile',()=>({as_of:date.value}),data.progress.promoted!==data.progress.expected));
   content.append(panel('Admin processing controls',controls,el('p','These actions are restricted to the selected fictional tenant. Repeated requests reuse existing source records.'),table(['Source dataset','Parsing','Mapping','Digest'],data.sources.map(s=>[phrase(s.dataset),badge(phrase(s.job_state),s.job_state==='succeeded'?'good':'warn'),s.batch_id?'Promoted v'+s.mapping_version:'Waiting',String(s.sha256).slice(0,12)+'…']))));
  }
  return content;
 }
 function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else root.append(process())}
 async function openIssue(f){
+ opener=document.activeElement;
  $('detail-title').textContent=f.title;const body=$('detail-body');body.replaceChildren(el('p',f.condition),add(el('div',undefined,'notice'),el('strong','Recommended verification: '),el('span',f.action)));
  if(f.nominal)body.append(el('p','Nominal candidate: '+money(f.nominal.minor_units,f.nominal.currency)+' · '+f.nominal.basis));
  body.append(panel('Observed values',...Object.entries(f.observed).map(([k,v])=>add(el('div',undefined,'lineitem'),el('span',phrase(k)),el('strong',v)))));
  const trace=panel('Linked source evidence');for(const e of f.evidence)trace.append(add(el('div',undefined,'evidence-row'),el('strong',phrase(e.dataset)+' · row '+e.source_row+' · revision '+e.revision),el('code',e.row_key+'\nSHA-256 '+e.source_sha256)));body.append(trace);
  if(data.mode==='admin'){
-  const details=button('Load normalized source rows',async()=>{try{const r=await api('/api/evidence?run_id='+encodeURIComponent(f.run_id)+'&issue_id='+encodeURIComponent(f.issue_id));details.disabled=true;for(const e of r.evidence)trace.append(add(el('div',undefined,'evidence-row'),el('strong',phrase(e.dataset)),el('code',JSON.stringify(e.data,null,2))))}catch(e){trace.append(el('p','Evidence unavailable: '+e.message))}});
+  const details=button('Load normalized source rows',async()=>{if(details.disabled)return;details.disabled=true;try{const r=await api('/api/evidence?run_id='+encodeURIComponent(f.run_id)+'&issue_id='+encodeURIComponent(f.issue_id));if(!details.isConnected)return;details.disabled=true;for(const e of r.evidence)trace.append(add(el('div',undefined,'evidence-row'),el('strong',phrase(e.dataset)),el('code',JSON.stringify(e.data,null,2))))}catch(e){if(!details.isConnected)return;if(e.status===401){resetWorkspace();status('Workspace session expired. Open a sample workspace again.');$('persona').focus()}else{details.disabled=false;trace.append(el('p','Evidence unavailable: '+e.message))}}});
   trace.append(details);
   const reviewBox=panel('Admin sample review',el('p','Mark progress only. Candidate status and original amounts remain unchanged.'));
   for(const state of ['needs_evidence','reviewed','reopened'])reviewBox.append(button(phrase(state),()=>task(async()=>{await api('/api/review','POST',{run_id:f.run_id,issue_id:f.issue_id,state});$('detail').close();await refresh();status('Review event recorded. Candidate remains unverified.')})));
   body.append(reviewBox);
  }
- $('detail').showModal();
+ $('detail').showModal();$('close').focus();
 }
-$('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');data=null;$('workspace').hidden=true;$('nav').hidden=true;$('welcome').hidden=false;$('content').replaceChildren();await api('/api/session','POST',{persona:$('persona').value});view='overview';filter='all';await refresh();changeView('overview');status('')}));
+function resetWorkspace(){
+ data=null;view='overview';filter='all';opener=null;
+ if($('detail').open)$('detail').close();
+ $('detail-body').replaceChildren();$('detail-title').textContent='';
+ $('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('welcome').hidden=false;
+ $('content').replaceChildren();$('tenant').textContent='';$('mode').textContent='';$('subtitle').textContent='';
+}
+$('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');resetWorkspace();await api('/api/session','POST',{persona:$('persona').value});await refresh();changeView('overview');status('');$('main').focus()}));
+$('logout').addEventListener('click',()=>task(async()=>{await api('/api/logout','POST',{});resetWorkspace();status('Sample workspace closed.');$('persona').focus()}));
 $('refresh').addEventListener('click',()=>task(async()=>{await refresh();status('Report refreshed.')}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>changeView(b.dataset.view)));
 $('close').addEventListener('click',()=>$('detail').close());
+$('detail').addEventListener('close',()=>{if(opener?.isConnected)opener.focus();else if(data)$('main').focus();opener=null;$('detail-body').replaceChildren();$('detail-title').textContent=''});

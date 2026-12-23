@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (157 tests after W12)
+- tests: local Node built-in test suite (162 tests after W13)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -44,3 +44,5 @@ W10 hardens the local fixture portal, adds opt-in private persistence and backup
 W11 prepares a scope/consent-gated synthetic pilot rehearsal and onboarding checklist. Run `npm run pilot:rehearsal` for both fictional fixtures. Real customer admission remains denied. See docs/W11-PILOT.md.
 
 W12 prepares a read-only, fixture-only connector boundary, simulates scoped pagination across five provider families, checks complete source hashes, and sends 16 datasets through the actual W03–W08 pipeline per fictional tenant. Run `npm run connector:rehearsal`. Live credentials, OAuth, network transport and scheduled sync remain blocked. See docs/W12-INTEGRATIONS.md.
+
+W13 prepares and rehearses a bounded fixture-only local staging candidate. Run `npm run staging:rehearsal`; the copied package runs the entire automated suite, both fixture checks, pilot and connector rehearsals, verifies hashes and rejects tampering. No hosted infrastructure, browser acceptance or real access is claimed. See docs/W13-STAGING.md.
