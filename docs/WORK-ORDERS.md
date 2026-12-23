@@ -8,7 +8,7 @@
 | W05 supplier, PO, docs | LOCAL PASS | 14 new tests; deterministic versioned evidence-linked supplier, purchase and core document findings, immutable run history; exception 2, clean 0. Structured metadata only, no real source or PDF checks. |
 | W06 quality, logistics, warehouse | LOCAL PASS | 14 new tests, 86 total; versioned evidence-linked quality, freight and warehouse rules; exception 3, clean 0; source timing and physical approvals remain human. Production gates pending. |
 | W07 customs, finance | LOCAL PASS | 15 new tests, 101 total; latest declaration/document evidence, duplicate fees, statements, bank payment references and ledger matching; exception 3, clean 0. No customs filing/payment writes; production gates pending. |
-| W08 cost, audit | OPEN | W06/W07; policy/version provenance. |
+| W08 cost, audit | LOCAL PASS | 15 new tests, 116 total; exact cost policy/component provenance, 10-layer snapshot summary, 9 exception candidates and 0 clean; immutable v5 structured output. No final accounting or audit opinion; production gates pending. |
 | W09 portal integration | OPEN | W08; preserve public demo. |
 | W10 privacy/security and QA | OPEN | W09; explicit authorization before real documents. |
 | W11 limited client pilot | BLOCKED ON CUSTOMER CONSENT | W10. |

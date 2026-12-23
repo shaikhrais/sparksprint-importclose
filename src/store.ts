@@ -4,7 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {SCHEMAS,validatePacket,canonicalKey,type Dataset,type Packet,type Row} from './contract.ts';
 import {submitFixtureUpload,uploadStatus} from './ingestion.ts';
 import {approveMapping,previewUpload,promoteBatch,type MappingSpec,type Selection} from './mapping.ts';
-import {runProcurement,runOperations,runCustomsFinance,getReconciliationRun} from './reconciliation.ts';
+import {runProcurement,runOperations,runCustomsFinance,runCostAudit,getReconciliationRun} from './reconciliation.ts';
 type Role='customer_admin'|'analyst'|'warehouse'|'supplier'|'finance'|'customs_reviewer';
 type Reply={status:number,body:unknown};
 const finance=new Set(['statements','postings','broker_lines','ledger','payments','cost_policies','cost_components']);
@@ -15,8 +15,8 @@ const roleRead=(role:Role,dataset:Dataset)=>role==='customer_admin'||role==='ana
 export function openLocal(path=':memory:'):DatabaseSync{
  const db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');
  const current=Number(db.prepare('PRAGMA user_version').get()?.user_version??0);
- if(current>4){db.close();throw Error('unsupported database version');}
- for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql'],[3,'0003_mapping.sql'],[4,'0004_reconciliation.sql']] as const){
+ if(current>5){db.close();throw Error('unsupported database version');}
+ for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql'],[3,'0003_mapping.sql'],[4,'0004_reconciliation.sql'],[5,'0005_cost_audit.sql']] as const){
   if(current>=version)continue;
   db.exec('BEGIN IMMEDIATE');
   try{db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));if(version===3){
@@ -100,6 +100,7 @@ export function createLocalService(db:DatabaseSync){
  function reconcile(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runProcurement(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
  function reconcileOperations(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runOperations(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
  function reconcileCustomsFinance(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runCustomsFinance(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
+ function reconcileCostAudit(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runCostAudit(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
  function getRun(token:string,tenant:string,id:string):Reply{const user=actor(token);return user?getReconciliationRun(db,tenant,user,id):{status:401,body:{error:'unauthenticated'}}}
- return {issueFixtureSession,readRows,upload,getUpload,approveMapping:approve,previewUpload:preview,promoteBatch:promote,runProcurement:reconcile,runOperations:reconcileOperations,runCustomsFinance:reconcileCustomsFinance,getReconciliationRun:getRun,revoke:(token:string)=>sessions.delete(token)};
+ return {issueFixtureSession,readRows,upload,getUpload,approveMapping:approve,previewUpload:preview,promoteBatch:promote,runProcurement:reconcile,runOperations:reconcileOperations,runCustomsFinance:reconcileCustomsFinance,runCostAudit:reconcileCostAudit,getReconciliationRun:getRun,revoke:(token:string)=>sessions.delete(token)};
 }
