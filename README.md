@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (86 tests after W06)
+- tests: local Node built-in test suite (101 tests after W07)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -32,3 +32,5 @@ W04 implements approved versioned CSV header mappings, exact typed conversion, o
 W05 performs supplier, PO/invoice/recorded shipment and structured document evidence reconciliation using immutable tenant-scoped rule runs. Candidate issues contain source lineage and no automatic operational actions. See docs/W05-PROCUREMENT.md.
 
 W06 adds the separate operations reconciliation group for recorded inspection, warehouse damage, freight, ETA and receiving discrepancies. Both groups use shared immutable, tenant-scoped run history. See docs/W06-OPERATIONS.md.
+
+W07 adds customs metadata, duplicate broker fee, pass-through, statement, ledger and payment-reference reconciliation. No legal determinations or accounting writes. See docs/W07-CUSTOMS-FINANCE.md.

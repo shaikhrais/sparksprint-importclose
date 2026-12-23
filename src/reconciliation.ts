@@ -3,7 +3,8 @@ import {createHash,randomUUID} from 'node:crypto';
 import {SCHEMAS,VERSION,canonicalKey,validatePacket,validCell,type Dataset,type Packet,type Row} from './contract.ts';
 import {evaluateProcurement,PROCUREMENT_VERSION,PROCUREMENT_DATASETS,type CanonicalInput,type Evidence} from './rules/procurement.ts';
 import {evaluateOperations,OPERATIONS_VERSION,OPERATIONS_DATASETS} from './rules/operations.ts';
-const GROUPS={procurement:{version:PROCUREMENT_VERSION,datasets:PROCUREMENT_DATASETS,evaluate:evaluateProcurement},operations:{version:OPERATIONS_VERSION,datasets:OPERATIONS_DATASETS,evaluate:evaluateOperations}} as const;
+import {evaluateCustomsFinance,CUSTOMS_FINANCE_VERSION,CUSTOMS_FINANCE_DATASETS} from './rules/customs-finance.ts';
+const GROUPS={procurement:{version:PROCUREMENT_VERSION,datasets:PROCUREMENT_DATASETS,evaluate:evaluateProcurement},operations:{version:OPERATIONS_VERSION,datasets:OPERATIONS_DATASETS,evaluate:evaluateOperations},customs_finance:{version:CUSTOMS_FINANCE_VERSION,datasets:CUSTOMS_FINANCE_DATASETS,evaluate:evaluateCustomsFinance}} as const;
 type Group=keyof typeof GROUPS;
 type Reply={status:number,body:Record<string,unknown>};
 const response=(status:number,body:Record<string,unknown>):Reply=>({status,body});
@@ -53,6 +54,7 @@ function runGroup(db:DatabaseSync,tenant:string,user:string,asOf:string,group:Gr
 }
 export function runProcurement(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{return runGroup(db,tenant,user,asOf,'procurement',now)}
 export function runOperations(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{return runGroup(db,tenant,user,asOf,'operations',now)}
+export function runCustomsFinance(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{return runGroup(db,tenant,user,asOf,'customs_finance',now)}
 export function getReconciliationRun(db:DatabaseSync,tenant:string,user:string,id:string):Reply{
  if(!allowed(db,tenant,user))return response(403,{error:'forbidden'});
  const r=report(db,tenant,id);if(!r)return response(404,{error:'not found'});audit(db,tenant,user,'reconciliation_read',id);return response(200,r);
