@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (231 tests after W22)
+- tests: local Node built-in test suite (237 tests after W23)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -64,3 +64,5 @@ W20 adds a durable tenant-scoped exception task journal, fictional reviewer queu
 W21 adds explicit local approval of customer-facing review snapshots, 10-layer summaries, provisional landed-cost results, source digest/row/revision references, printable HTML, exact evidence JSON and a checksum-verified ZIP. Customer receipts acknowledge receipt only. No external delivery or raw source files. See [W21](docs/W21-REVIEW-EXPORTS.md).
 
 W22 adds durable one-time/recurring local reconciliation jobs, pinned canonical source fingerprints, dry run rollback, sample publication, leases and bounded recovery retries. Default manual mode; run `npm run portal -- --persistent --scheduler` to opt in to the synthetic local worker while it is open. No automated customer release or provider access. See [W22](docs/W22-RECONCILIATION-JOBS.md).
+
+W23 documents the loopback fixture portal API in [OpenAPI JSON](docs/openapi.json) and enforces registry-based route, role and query checks. Generate the contract with `npm run openapi:generate`; read it from `GET /api/openapi.json` while the local portal is open. See [W23](docs/W23-PORTAL-API.md).

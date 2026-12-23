@@ -24,10 +24,11 @@
 | W21 approved customer review exports | LOCAL EXPORT PASS / LIVE BLOCKED | 5 new tests, 224 total; v11 immutable admin-approved redacted snapshots, current-preview digest checks, ten-layer summary and source references, printable HTML/JSON/interoperable ZIP with SHA-256 checksums, customer-only receipt, scope and stale-write rejection, OCR amendment history, backup/restore and tamper rejection. No actual customer source data, export authorization policy or external delivery; browser and W10 production gates pending. |
 | W22 recurring reconciliation jobs | LOCAL SCHEDULER PASS / LIVE BLOCKED | 7 new tests, 231 total; v12 immutable schedule/job/attempt journal, pinned source snapshot, one-time idempotency, Toronto occurrence date, bounded catch-up, dry-run rollback, atomic sample publication, stale source/date rejection, leases/backoff/cancel, backup/restore, opt-in persistent poll and v11 migration. Actual hosted workers, browser QA, real provider/customer authority and W10 gates remain pending. |
 
+| W23 API conformance | LOCAL CONTRACT PASS / LIVE BLOCKED | 6 new tests, 237 total; exact method/route registry, role and query enforcement, generated OpenAPI 3.1 metadata, drift/replay/response-envelope checks and packaged contract. Complex nested domain outputs are not exhaustively schematized; real API, browser and W10 gates remain pending. |
+
 ## Next dependency-ordered local work (proposed engineering milestones; not production approval)
 | Order | Scope | Dependencies / exit evidence |
 |---|---|---|
-| W23 | OpenAPI and portal API conformance | W01–W22; exact route/method contracts, admin/customer scopes, error/idempotency examples and drift test |
 | W24 | Tenant onboarding and controlled source acceptance portal | W11/W15–W19/W23; only synthetic source requirements, consent/scope checklist, readiness status, no real credentials/uploads |
 | W25 | Audit/operations dashboard and health/recovery runbook | W20–W24; own-tenant scoped sanitized activity and job health, local recovery drill |
 | W26 | Customer evidence requests and structured responses | W20/W21/W24; tenant-isolated fixture request/reply, append-only evidence status, no external messages |

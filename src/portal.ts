@@ -14,6 +14,7 @@ import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
 import {syncExceptionPublication,exceptionQueue,changeException,exceptionHistory,draftReminders,acknowledgeDraft,ExceptionError} from './exceptions.ts';
 import {reviewExportList,reviewExportPreview,releaseReviewExport,reviewExportItem,reviewExportDownload,acknowledgeReviewExport,ReviewExportError} from './review-exports.ts';
 import {createReconciliationJobs,JobError,JobBlocked} from './reconciliation-jobs.ts';
+import {getPortalRoute,validPortalQuery,openApiDocument} from './portal-contract.ts';
 import type {Finding} from './rules/procurement.ts';
 const DATASETS=Object.keys(SCHEMAS) as Dataset[];
 const DEMO_DATE='2026-12-23';
@@ -211,7 +212,11 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
    req.setTimeout(5000,()=>req.destroy());
    if(method==='GET'&&Object.hasOwn(STATIC,path)){const [file,type]=STATIC[path];res.writeHead(200,{...secureHeaders,'Content-Type':type});res.end(readFileSync(new URL('../portal/'+file,import.meta.url)));return;}
    if(method==='POST'&&req.headers.origin!=='http://'+host)throw new PortalError(403,'ORIGIN_REQUIRED');
+   const route=getPortalRoute(method,path);
+   const checkQuery=()=>{if(route&&!validPortalQuery(route,url.searchParams))throw new PortalError(400,route.queryError)};
+   if(method==='GET'&&path==='/api/openapi.json'){checkQuery();send(res,200,openApiDocument());return;}
    if(method==='POST'&&path==='/api/session'){
+    checkQuery();
     throttle('login',30);
     const b=await body(req);if(!exact(b,['persona'])||typeof b.persona!=='string'||!Object.hasOwn(PERSONAS,b.persona))throw new PortalError(400,'UNKNOWN_FIXTURE_PERSONA');
     const old=currentSession(req);if(old){sessions.delete(old.key);service.revoke(old.token);limits.delete(old.key);limits.delete(old.key+':action')}
@@ -222,6 +227,10 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
    }
    const s=currentSession(req);if(!s)throw new PortalError(401,'SIGN_IN_TO_FIXTURE');
    throttle(s.key,120);
+   if(!route)throw new PortalError(404,'NOT_FOUND');
+   if(route.access==='admin'&&s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(route.access==='customer'&&s.persona.mode!=='customer')throw new PortalError(403,'CUSTOMER_FIXTURE_REQUIRED');
+   checkQuery();
    const active=()=>{if(currentSession(req)?.key!==s.key)throw new PortalError(401,'SIGN_IN_TO_FIXTURE')};
    if(method==='GET'&&path==='/api/dashboard'){send(res,200,dashboard(s));return;}
    if(method==='POST'&&path==='/api/logout'){const b=await body(req);if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
