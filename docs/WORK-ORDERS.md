@@ -1,6 +1,6 @@
 # ImportClose Canada — 12 parent work orders (2026-12-23)
 
-The original twelve work orders remain the fixed project scope. W13–W23 are completed engineering checkpoint IDs, not additional parent work orders. W24–W29 were proposed checkpoint IDs; they are retired as top-level work orders and their unfinished work is grouped below. No unverified implementation is marked complete. The 237-test W23 private-main checkpoint is the latest verified baseline. All completion statuses are synthetic/local only unless explicitly stated otherwise.
+The original twelve work orders remain the fixed project scope. W13–W23 are completed engineering checkpoint IDs, not additional parent work orders. W24–W29 were proposed checkpoint IDs; they are retired as top-level work orders and their unfinished work is grouped below. No unverified implementation is marked complete. W23 established the 237-test baseline; W03.A extends it with controlled sample onboarding. All completion statuses are synthetic/local only unless explicitly stated otherwise.
 
 ## Dependency-ordered parent work orders
 
@@ -8,7 +8,7 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 |---|---|---|---|---|
 | W01 | Source contracts, fixture data and 10 service-layer definitions | None | W01 | Validate actual importer source contracts during approved pilot |
 | W02 | Database, tenant isolation, roles, identity and access | W01 | W02, W14 | Hosted identity/MFA and role security |
-| W03 | Controlled customer onboarding, consent, source intake, staging and integrity | W01, W02; onboarding portal also uses W04 and W09 foundations already built | W03, W11 rehearsal, W18 intake | **W03.A**: finish local consent/source acceptance workflow; then approved secure real intake only |
+| W03 | Controlled customer onboarding, consent, source intake, staging and integrity | W01, W02; onboarding portal also uses W04 and W09 foundations already built | W03, W11 rehearsal, W18 intake | **W03.A local pass**: exact sample consent, receipt and source staging; approved secure real intake remains blocked |
 | W04 | CSV, XLSX, PDF and OCR extraction, mapping, revision and provenance | W03 intake foundation | W04, W15–W19 | Real format/accuracy qualification; explicit human review |
 | W05 | Supplier, purchase order, document reconciliation | W04 | W05 | Edge-case regression in W08.A; customer validation |
 | W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Edge-case regression in W08.A; customer validation |
@@ -23,7 +23,7 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 
 | Sequence | Subtask | Dependency | Acceptance criteria |
 |---|---|---|---|
-| 1 | W03.A Controlled sample onboarding and intake (former W24) | Existing W02/W03/W04/W09 API foundations, W11 rehearsal | Own-tenant consent, exact sample scope, expiry/revocation, controlled source acceptance, audit/rollback tests; no real upload or credentials |
+| 1 | W03.A Controlled sample onboarding and intake (LOCAL PASS; former W24) | Existing W02/W03/W04/W09 API foundations, W11 rehearsal | Own-tenant consent, exact sample scope, expiry/revocation, controlled source acceptance, audit/rollback tests; no real upload or credentials |
 | 2 | W09.A Audit and operations (former W25) | W03.A and existing W20–W23 features | Sanitized tenant activity, job health and local recovery drill |
 | 3 | W09.B Evidence requests and responses (former W26) | W03.A and existing W20/W21 | Scoped structured synthetic customer request/reply, append-only status, no external messages |
 | 4 | W08.A Regression (former W27) | W09.A/B, existing W05–W08/W12 mock adapters/W19/W22 | Deterministic edge-case and connector tests; no external providers |
@@ -59,3 +59,9 @@ Do not introduce W13 or later parent work orders. Report the subtask under its p
 | W22 recurring reconciliation jobs | LOCAL SCHEDULER PASS / LIVE BLOCKED | 7 new tests, 231 total; v12 immutable schedule/job/attempt journal, pinned source snapshot, one-time idempotency, Toronto occurrence date, bounded catch-up, dry-run rollback, atomic sample publication, stale source/date rejection, leases/backoff/cancel, backup/restore, opt-in persistent poll and v11 migration. Actual hosted workers, browser QA, real provider/customer authority and W10 gates remain pending. |
 
 | W23 API conformance | LOCAL CONTRACT PASS / LIVE BLOCKED | 6 new tests, 237 total; exact method/route registry, role and query enforcement, generated OpenAPI 3.1 metadata, drift/replay/response-envelope checks and packaged contract. Complex nested domain outputs are not exhaustively schematized; real API, browser and W10 gates remain pending. |
+
+## Consolidated subtask evidence
+
+| Subtask | Status | Verified evidence / remaining gates |
+|---|---|---|
+| W03.A | LOCAL PASS / LIVE BLOCKED | Seven new tests, 244 total; durable v13 journal, exact 16-file manifest and scope digest, customer consent/admin acceptance, expiry/revocation, scoped intake receipt, rollback, backup/restore, v12 migration, OpenAPI success contracts. CSV-only; legacy fixture demos remain separate. Browser, hosted identity/security and real customer acceptance pending. |

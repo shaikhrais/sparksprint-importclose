@@ -126,3 +126,15 @@ test('OCR image, detail, replacement and sample import responses match the contr
   await p.ok('/api/ocr/import','POST',{as_of:'2026-12-23'},a);
  }finally{await p.close()}
 });
+
+test('W03.A onboarding success envelopes match six documented operations',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),c=await p.login('customer-a'),initial=await p.ok('/api/onboarding','GET',{},c);
+  let q=await p.ok('/api/onboarding/propose','POST',{expected_version:initial.version},a);
+  const scope=(v:any)=>({expected_version:v.version,scope_sha256:v.scope_sha256});
+  q=await p.ok('/api/onboarding/authorize','POST',{...scope(q),confirm:true},c);
+  q=await p.ok('/api/onboarding/accept','POST',{...scope(q),confirm:true},a);
+  q=await p.ok('/api/onboarding/intake','POST',scope(q),a);assert.equal(q.intake_verified,true);
+  q=await p.ok('/api/onboarding/revoke','POST',scope(q),c);assert.equal(q.state,'revoked');
+ }finally{await p.close()}
+});
