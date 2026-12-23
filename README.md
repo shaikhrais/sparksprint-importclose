@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (219 tests after W20)
+- tests: local Node built-in test suite (224 tests after W21)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -60,3 +60,5 @@ W18 adds a local durable, append-only review journal and atomic approved-set int
 W19 adds one controlled revised scan version per sample dataset and tenant. The prior image, review and import remain immutable; a new version requires new field confirmations and reasons. Import only pending approved versions and publish the new ten-layer report atomically. Invoice/receipt corrections append canonical revisions; customs amendments preserve distinct declaration version keys. Customers and admins can view their own read-only report history. No arbitrary replacements or live sources. See docs/W19-OCR-VERSIONS.md.
 
 W20 adds a durable tenant-scoped exception task journal, fictional reviewer queues, versioned review status, elapsed-hour targets and local notification drafts. Changes to published evidence reopen tasks without rewriting reports; absent findings are not confirmed recoveries. No external delivery; see [W20](docs/W20-EXCEPTIONS.md).
+
+W21 adds explicit local approval of customer-facing review snapshots, 10-layer summaries, provisional landed-cost results, source digest/row/revision references, printable HTML, exact evidence JSON and a checksum-verified ZIP. Customer receipts acknowledge receipt only. No external delivery or raw source files. See [W21](docs/W21-REVIEW-EXPORTS.md).

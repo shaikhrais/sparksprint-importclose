@@ -34,3 +34,5 @@ a:focus-visible,[tabindex]:focus-visible{outline:3px solid #1c8c88;outline-offse
 .ocr-history h3{width:100%;margin:0}
 .ocr-history-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
 #ocr-amend-reason{display:block;width:100%;max-width:480px;padding:9px;border:1px solid var(--line);border-radius:6px;margin:8px 0}
+.export-download{display:inline-flex;align-items:center;text-decoration:none;font:inherit;min-height:38px;white-space:normal;overflow-wrap:anywhere}.export-download:hover{text-decoration:underline}.export-download:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+@media(max-width:650px){.export-download{min-height:44px}}

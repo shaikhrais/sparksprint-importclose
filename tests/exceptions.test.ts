@@ -108,10 +108,10 @@ test('W20 backfills only latest historical v9 publication on upgrade and checks 
  const dir=mkdtempSync(join(tmpdir(),'ic-exception-upgrade-'));let p:Portal|undefined;
  try{
   p=await setup(true,dir);const a=await p.login('admin-a');assert.equal((await p.call('/api/reconcile',a,{as_of:'2026-12-24'})).status,200);
-  p.db.exec('DROP TABLE exception_notification_acks; DROP TABLE exception_notifications; DROP TABLE exception_events; DROP TABLE exception_publications; PRAGMA user_version=9');
+  p.db.exec('DROP TABLE review_export_receipts; DROP TABLE review_exports; DROP TABLE exception_notification_acks; DROP TABLE exception_notifications; DROP TABLE exception_events; DROP TABLE exception_publications; PRAGMA user_version=9');
   await p.close();p=undefined;
   p=await setup(true,dir);const cookie=await p.login('admin-a'),q=await p.queue(cookie);
-  assert.equal(q.tasks.length,9);assert.equal(q.notifications.length,9);assert.ok(q.tasks.every(t=>t.version===1));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,10);
+  assert.equal(q.tasks.length,9);assert.equal(q.notifications.length,9);assert.ok(q.tasks.every(t=>t.version===1));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,11);
   assert.equal(p.db.prepare('SELECT count(*) n FROM exception_publications WHERE tenant_id=?').get(A)?.n,1);
   validateFixtureStorage(p.db);
   p.db.exec("DROP TRIGGER exception_events_no_update; UPDATE exception_events SET finding_sha=printf('%064d',0)");assert.throws(()=>validateFixtureStorage(p!.db),/Invalid exception evidence digest/);

@@ -12,6 +12,7 @@ import {OCR_DATASETS,makeFixtureScan} from './ocr-import.ts';
 import type {MappingSpec,Selection} from './mapping.ts';
 import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
 import {syncExceptionPublication,exceptionQueue,changeException,exceptionHistory,draftReminders,acknowledgeDraft,ExceptionError} from './exceptions.ts';
+import {reviewExportList,reviewExportPreview,releaseReviewExport,reviewExportItem,reviewExportDownload,acknowledgeReviewExport,ReviewExportError} from './review-exports.ts';
 import type {Finding} from './rules/procurement.ts';
 const DATASETS=Object.keys(SCHEMAS) as Dataset[];
 const DEMO_DATE='2026-12-23';
@@ -26,7 +27,7 @@ type Session={persona:Persona,token:string,expires:number};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
- '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
+ '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/review-exports.js':['review-exports.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
 };
 class PortalError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireReply(r:{status:number,body:unknown},allowed:number[]){if(!allowed.includes(r.status))throw new PortalError(r.status,String(obj(r.body).error??'FIXTURE_TASK_FAILED'));return obj(r.body)}
@@ -224,7 +225,33 @@ export function createPortal(preload=true,storageDir?:string){
    }
    if(method==='GET'&&path==='/api/ocr/queue'){send(res,200,ocr.queue(s.persona.tenant));return;}
    if(method==='GET'&&path==='/api/exceptions'){send(res,200,exceptionQueue(db,s.persona.tenant,s.persona.mode==='admin'));return;}
+   if(method==='GET'&&path==='/api/review-exports'){
+    if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,reviewExportList(db,s.persona.tenant,s.persona.user));return;
+   }
+   if(method==='GET'&&['/api/review-exports/item','/api/review-exports/download'].includes(path)){
+    const download=path.endsWith('/download'),keys=[...url.searchParams.keys()],id=url.searchParams.get('id');
+    if(keys.length!==(download?2:1)||!keys.includes('id')||download&&!keys.includes('format')||!id||!/^\d{1,12}$/.test(id))throw new PortalError(400,'INVALID_EXPORT_QUERY');
+    if(!download){send(res,200,reviewExportItem(db,s.persona.tenant,s.persona.user,Number(id)));return;}
+    const file=reviewExportDownload(db,s.persona.tenant,s.persona.user,Number(id),url.searchParams.get('format'));
+    res.writeHead(200,{...secureHeaders,'Content-Type':file.type,'Content-Disposition':'attachment; filename="'+file.filename+'"','Content-Length':String(file.bytes.length)});res.end(file.bytes);return;
+   }
+   if(method==='POST'&&path==='/api/review-exports/ack'){
+    if(s.persona.mode!=='customer')throw new PortalError(403,'CUSTOMER_FIXTURE_REQUIRED');
+    throttle(s.key+':action',20);const b=await body(req);active();
+    if(!exact(b,['export_id','snapshot_sha256']))throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,acknowledgeReviewExport(db,s.persona.tenant,s.persona.user,b.export_id,b.snapshot_sha256));return;
+   }
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(method==='GET'&&path==='/api/review-exports/preview'){
+    if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,reviewExportPreview(db,s.persona.tenant,s.persona.user));return;
+   }
+   if(method==='POST'&&path==='/api/review-exports/release'){
+    throttle(s.key+':action',20);const b=await body(req);active();
+    if(!exact(b,['publication_id','approval_sha256']))throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,releaseReviewExport(db,s.persona.tenant,s.persona.user,b.publication_id,b.approval_sha256));return;
+   }
    if(method==='GET'&&path==='/api/exceptions/history'){
     if([...url.searchParams.keys()].length!==1)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,exceptionHistory(db,s.persona.tenant,s.persona.user,url.searchParams.get('issue_id')));return;
@@ -288,7 +315,7 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,{review_state:b.state,candidate_status:'candidate_review'});return;
    }
    throw new PortalError(404,'NOT_FOUND');
-  }catch(e){if(!res.headersSent)send(res,e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
+  }catch(e){if(!res.headersSent)send(res,e instanceof ReviewExportError?e.status:e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof ReviewExportError||e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
  });
  server.requestTimeout=10000;server.headersTimeout=5000;server.maxHeadersCount=40;server.maxConnections=32;server.maxRequestsPerSocket=100;
  return {server,db,close:async()=>{await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));db.close()}};

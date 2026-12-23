@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {openLocal} from './store.ts';
 import {validateExceptionStorage,syncExceptionPublication} from './exceptions.ts';
+import {validateReviewExportStorage} from './review-exports.ts';
 import {validateOCRStorage} from './ocr-review.ts';
 import {SCHEMAS,canonicalKey,type Packet,type Dataset,type Row} from './contract.ts';
 const FIXTURES={'TENANT-DEMO-A':'exception','TENANT-DEMO-B':'clean'} as const;
@@ -28,6 +29,7 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  if(tenants.length!==2||tenants.some(t=>t.fixture_only!==1||!Object.hasOwn(FIXTURES,String(t.id)))||!db.prepare('SELECT 1 FROM portal_fixture_instance WHERE singleton=1 AND fixture_only=1').get())throw Error('Not a portal fixture database');
  const approvedOCR=validateOCRStorage(db,strictOCR);
  validateExceptionStorage(db,strictOCR);
+ validateReviewExportStorage(db);
  const allowed=new Map<string,{sha:string,packet:Packet}>();
  for(const [tenant,name] of Object.entries(FIXTURES)){
   const dir=new URL('../fixtures/'+name+'/',import.meta.url),packet=JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')) as Packet;

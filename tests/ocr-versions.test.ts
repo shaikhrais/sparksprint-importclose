@@ -118,7 +118,7 @@ test('W19 migrates v8 review journal without losing original scan, approval or h
   old.prepare('INSERT INTO ocr_documents VALUES(?,?,?,?,?,?,?,?)').run(A,'invoices',preview.review_digest,preview.source.bytes,image,JSON.stringify(preview.receipt),'PORTAL_ADMIN_A',0);
   old.prepare("INSERT INTO ocr_review_events(tenant_id,dataset,review_digest,actor_id,created_ms,state,request_hash,approval_json,approval_digest,derived_bytes) VALUES(?,?,?,?,?,'verified_sample',?,?,?,?)").run(A,'invoices',preview.review_digest,'PORTAL_ADMIN_A',0,hash(JSON.stringify(approval.approval.decisions)),JSON.stringify(approval.approval),approval.approval_digest,approval.derived);
   old.close();chmodSync(file,0o600);const upgraded=openFixtureDatabase(dir);try{
-   assert.equal(upgraded.prepare('PRAGMA user_version').get()?.user_version,10);
+   assert.equal(upgraded.prepare('PRAGMA user_version').get()?.user_version,11);
    const row=upgraded.prepare('SELECT d.*,e.approval_digest FROM ocr_documents d JOIN ocr_review_events e USING(tenant_id,dataset,review_digest)').get()!;
    assert.equal(row.document_version,1);assert.equal(row.review_digest,preview.review_digest);assert.equal(row.approval_digest,approval.approval_digest);assert.ok(Buffer.from(row.original_bytes as Uint8Array).equals(preview.source.bytes));assert.deepEqual(upgraded.prepare('PRAGMA foreign_key_check').all(),[]);
   }finally{upgraded.close()}

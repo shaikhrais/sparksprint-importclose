@@ -109,7 +109,24 @@ try{
  await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();
  await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
  await desktop.getByRole('button',{name:'View report',exact:false}).first().waitFor();assert.equal(await desktop.getByRole('button',{name:'View report',exact:false}).count(),2);await snapshot(desktop,'admin-ocr-revised.png');
+ // W21 approve the exact customer-view snapshot, then exercise download and receipt as the customer.
+ await desktop.getByRole('button',{name:'Review reports',exact:true}).click();
+ await desktop.getByRole('button',{name:'Inspect exact customer preview'}).click();
+ await desktop.getByRole('heading',{name:'Ten service layers',exact:true}).waitFor();
+ await desktop.getByRole('button',{name:'Approve release for customer',exact:true}).click();
+ await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('approved locally'));
+ await desktop.getByRole('link',{name:'Evidence package ZIP',exact:true}).waitFor();
+ await noOverflow(desktop);await snapshot(desktop,'admin-review-export.png');
  await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
+ await desktop.getByRole('button',{name:'Review reports',exact:true}).click();
+ await desktop.getByRole('link',{name:'Evidence package ZIP',exact:true}).waitFor();
+ assert.equal(await desktop.getByRole('button',{name:'Approve release for customer'}).count(),0);
+ const downloadPromise=desktop.waitForEvent('download');
+ await desktop.getByRole('link',{name:'Evidence package ZIP',exact:true}).click();
+ assert.match((await downloadPromise).suggestedFilename(),/^importclose-review-\d+\.zip$/);
+ await desktop.getByRole('button',{name:'Acknowledge receipt',exact:true}).click();
+ await desktop.getByText('Receipt acknowledged',{exact:true}).waitFor();
+ await noOverflow(desktop);await snapshot(desktop,'customer-review-export.png');
  await desktop.getByRole('button',{name:'Document verification',exact:true}).click();await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();assert.equal(await desktop.locator('canvas').count(),0);assert.equal(await desktop.locator('.ocr-check').count(),0);
  await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();assert.equal(await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).count(),0);
  await desktop.getByRole('button',{name:'Close workspace'}).click();await desktop.locator('#welcome').waitFor();assert.equal(await desktop.locator('#content').textContent(),'');assert.equal(await desktop.evaluate(async()=> (await fetch('/api/dashboard')).status),401);
@@ -120,10 +137,10 @@ try{
   try{
    await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
    await noOverflow(mobile);await snapshot(mobile,'customer-'+width+'.png');
-   for(const nav of ['Service layers','Review queue','Exception tasks','Document verification','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
+   for(const nav of ['Service layers','Review queue','Exception tasks','Review reports','Document verification','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
    await mobile.getByRole('button',{name:'Close workspace'}).click();await mobile.locator('#welcome').waitFor();assert.equal(await mobile.locator('#content').textContent(),'');
   }finally{await mobile.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, approved review exports and customer receipt, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
 }finally{await browser.close();if(p)await p.close()}
