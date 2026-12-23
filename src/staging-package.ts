@@ -8,16 +8,16 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const digest=(data:Buffer|string)=>createHash('sha256').update(data).digest('hex');
 const MANIFEST='staging-manifest.json';
 const FILES=Object.freeze([
- 'AGENTS.md','README.md','package.json',
+ 'AGENTS.md','README.md','package.json','requirements-fixture.txt','src/document-worker.py',
  'portal/index.html','portal/app.js','portal/style.css','portal/made-in-canada.webp',
  ...['0001_foundation','0002_ingestion','0003_mapping','0004_reconciliation','0005_cost_audit','0006_portal_reviews','0007_portal_publication'].map(x=>'migrations/'+x+'.sql'),
- ...['check','connector-rehearsal','connectors','contract','csv','fixture-storage','generate','identity','ingestion','mapping','pilot-rehearsal','pilot','portal','reconciliation','store','staging-package','rules/cost-audit','rules/customs-finance','rules/operations','rules/procurement'].map(x=>'src/'+x+'.ts'),
- ...['connector-rehearsal','fixture-backup','identity-rehearsal','pilot-rehearsal','portal-browser','production-gate','staging-rehearsal'].map(x=>'qa/'+x+'.mjs'),
+ ...['check','connector-rehearsal','connectors','contract','csv','document-import','document-rehearsal','fixture-storage','generate','identity','ingestion','mapping','pilot-rehearsal','pilot','portal','reconciliation','store','staging-package','rules/cost-audit','rules/customs-finance','rules/operations','rules/procurement'].map(x=>'src/'+x+'.ts'),
+ ...['connector-rehearsal','document-rehearsal','fixture-backup','identity-rehearsal','pilot-rehearsal','portal-browser','production-gate','staging-rehearsal'].map(x=>'qa/'+x+'.mjs'),
  'qa/production-gates.json',
- ...['connectors','contract','cost-audit','customs-finance','foundation','identity','ingestion','mapping','operations','pilot','portal','procurement','readiness','staging'].map(x=>'tests/'+x+'.test.ts'),
+ ...['connectors','contract','cost-audit','customs-finance','document-import','foundation','identity','ingestion','mapping','operations','pilot','portal','procurement','readiness','staging'].map(x=>'tests/'+x+'.test.ts'),
  'fixtures/expected.json',
  ...['clean','exception'].flatMap(n=>['manifest.json','packet.json',...Object.keys(SCHEMAS).map(d=>d+'.csv')].map(f=>'fixtures/'+n+'/'+f)),
- ...['SOURCE-CONTRACT','WORK-ORDERS','W02-FOUNDATION','W03-INGESTION','W04-MAPPING','W05-PROCUREMENT','W06-OPERATIONS','W07-CUSTOMS-FINANCE','W08-COST-AUDIT','W09-PORTAL','W10-READINESS','W11-PILOT','W12-INTEGRATIONS','W13-STAGING','W14-IDENTITY'].map(x=>'docs/'+x+'.md')
+ ...['SOURCE-CONTRACT','WORK-ORDERS','W02-FOUNDATION','W03-INGESTION','W04-MAPPING','W05-PROCUREMENT','W06-OPERATIONS','W07-CUSTOMS-FINANCE','W08-COST-AUDIT','W09-PORTAL','W10-READINESS','W11-PILOT','W12-INTEGRATIONS','W13-STAGING','W14-IDENTITY','W15-DOCUMENT-IMPORT'].map(x=>'docs/'+x+'.md')
 ].sort());
 const allowed=new Set([...FILES,MANIFEST]);
 const dirs=new Set<string>();for(const file of FILES){let p=dirname(file);while(p!=='.'){dirs.add(p);p=dirname(p)}}

@@ -1,0 +1,4 @@
+# Tested direct dependencies for local W15 fixture worker; not a transitive lock or security review.
+openpyxl==3.1.5
+pypdf==6.21.4
+reportlab==4.4.10

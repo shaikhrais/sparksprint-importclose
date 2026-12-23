@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (177 tests after W14)
+- tests: local Node built-in test suite (188 tests after W15)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -48,3 +48,5 @@ W12 prepares a read-only, fixture-only connector boundary, simulates scoped pagi
 W13 prepares and rehearses a bounded fixture-only local staging candidate. Run `npm run staging:rehearsal`; the copied package runs the entire automated suite, both fixture checks, pilot and connector rehearsals, verifies hashes and rejects tampering. No hosted infrastructure, browser acceptance or real access is claimed. See docs/W13-STAGING.md.
 
 W14 exercises a separate mock identity boundary, simulated MFA, tenant-bound sessions, fictional invitation, role restrictions and revocation against the actual fixture data and reconciliation service. Run `npm run identity:rehearsal`. No actual identity provider or production login/UI integration; see docs/W14-IDENTITY.md.
+
+W15 adds controlled sample XLSX and text-PDF extraction using locally available Python packages (see requirements-fixture.txt), source/derivative hash and review verification, original-to-canonical evidence and actual full import/reconciliation rehearsal. Run `npm run document:rehearsal`. No real imports, generic PDF/OCR or hosted parser. See docs/W15-DOCUMENT-IMPORT.md.
