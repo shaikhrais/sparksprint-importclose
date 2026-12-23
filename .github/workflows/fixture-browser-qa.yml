@@ -53,6 +53,7 @@ jobs:
       - name: Run desktop, tablet and mobile browser workflow
         run: node qa/portal-browser.mjs
       - name: Verify static dashboard across 11 screen sizes
+        if: success() || failure()
         run: node qa/static-preview-browser.mjs
       - name: Run automated synthetic tests
         if: success() || failure()

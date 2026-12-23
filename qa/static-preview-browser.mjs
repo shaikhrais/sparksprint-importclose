@@ -26,7 +26,8 @@ const sizes=[[320,568],[360,800],[390,844],[414,896],[600,960],[768,1024],[820,1
 const views=['Overview','Evidence requests','Operations and activity','Customer onboarding','Service layers','Review queue','Exception tasks','Review reports','Reconciliation jobs','Document verification','Landed cost','Integrations','Data workflow'];
 const ready=async page=>page.waitForFunction(()=>document.querySelector('#workspace')&&!document.querySelector('#workspace').hidden&&!document.querySelector('#switch').disabled);
 const noOverflow=async(page,label)=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'horizontal overflow '+label)};
-const nav=async(page,label)=>{await page.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(()=>document.querySelector('#content').children.length>0);};
+const headings={'Overview':'Import reconciliation process','Evidence requests':'Evidence requests','Operations and activity':'Recent activity','Customer onboarding':'Controlled sample onboarding','Service layers':'Service-layer coverage','Review queue':'Review queue','Exception tasks':'Exception management','Review reports':'Review reports','Reconciliation jobs':'Reconciliation jobs','Document verification':'Document verification','Landed cost':null,'Integrations':'Five provider families','Data workflow':'Source-to-report workflow'};
+const nav=async(page,label)=>{await page.getByRole('button',{name:label,exact:true}).click();if(headings[label])await page.getByRole('heading',{name:headings[label],exact:true}).waitFor();else await page.getByText('Per accepted unit',{exact:true}).first().waitFor();await page.waitForFunction(()=>!document.querySelector('#content').textContent.includes('Loading sample'));};
 try{
  for(const [width,height] of sizes){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:width<=600,hasTouch:width<=850});
@@ -35,7 +36,7 @@ try{
    await page.goto(base);await ready(page);await page.getByText('CAD 23,110.00',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.port-art')?.naturalWidth===900);
    for(const view of views){
     await nav(page,view);
-    if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);}
+    if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);assert.equal(await page.locator('.section-art').evaluate(img=>img.getBoundingClientRect().bottom<=img.closest('.panel').getBoundingClientRect().bottom),true,'document artwork must remain within its panel');}
     if(view==='Integrations'){await page.locator('.integration-card').last().waitFor();assert.equal(await page.locator('.integration-card').count(),5);await page.waitForFunction(()=>document.querySelector('.support-art')?.naturalWidth===900)}
     if(view==='Data workflow'){await page.getByLabel('Select a sample source dataset').waitFor();assert.equal(await page.locator('.sample-drop-zone').count(),1);}
     if(view==='Exception tasks'){await page.locator('.kanban-lane').first().waitFor();}

@@ -62,8 +62,9 @@ try{
  assert.equal(await desktop.getByRole('button',{name:'Acknowledge',exact:true}).count(),9);
  await desktop.getByRole('button',{name:'In review',exact:true}).first().click();
  await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('Review progress recorded'));
- await desktop.getByRole('button',{name:'View timeline',exact:true}).first().click();
- await desktop.getByRole('cell',{name:'state changed',exact:true}).waitFor();
+ const movedLane=desktop.locator('.kanban-lane').filter({has:desktop.getByRole('heading',{name:'In review · 1',exact:true})});
+ await movedLane.getByRole('button',{name:'View timeline',exact:true}).click();
+ await movedLane.getByRole('cell',{name:'state changed',exact:true}).waitFor();
  await noOverflow(desktop);await snapshot(desktop,'exception-queue.png');
 
  await desktop.getByRole('button',{name:'Review queue',exact:true}).click();
