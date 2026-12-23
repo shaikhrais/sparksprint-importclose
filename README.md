@@ -1,5 +1,5 @@
 # ImportClose Canada — Spark Sprint Media Inc.
-Private engineering starter, **synthetic local QA only**. No production deploy, credentials, real data, external API calls, customs submissions, accounting changes or payment handling.
+Public engineering repository, **synthetic local and isolated CI QA only**. No production deploy, credentials, real data, external API calls, customs submissions, accounting changes or payment handling.
 
 ## Run
 Node.js 24+; no npm dependencies or paid services needed for W01.
@@ -78,3 +78,7 @@ W08.A adds the [cross-layer and mock connector regression matrix](docs/W08-A-REG
 W10.A completes [local release qualification](docs/W10-A-QUALIFICATION.md); actual browser and production gates remain blocked.
 
 W11.A completes the [synthetic customer/admin handover](docs/W11-A-HANDOVER.md). The original twelve work orders have completed their local scope; real pilot and integration admission remain denied.
+
+## Isolated browser QA
+
+The [synthetic browser workflow](.github/workflows/fixture-browser-qa.yml) runs on a standard public-repository GitHub-hosted runner against its own loopback portal. It uses only generated fixtures, has read-only repository permission, and does not upload artifacts, deploy, connect to providers or access production. Actual run results are available in [GitHub Actions](https://github.com/shaikhrais/sparksprint-importclose/actions); a configured workflow is not evidence of a passing run. Manual accessibility acceptance and all real production gates remain separate. The npm package intentionally retains its private publishing flag.

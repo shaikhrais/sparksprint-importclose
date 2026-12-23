@@ -1,0 +1,65 @@
+name: ImportClose synthetic browser QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fixture-browser-qa.yml'
+      - 'portal/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'qa/**'
+      - 'fixtures/**'
+      - 'migrations/**'
+      - 'package.json'
+      - 'requirements-fixture.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: importclose-fixture-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fixture-qa:
+    # Standard GitHub-hosted public-repo runner, not a deployment.
+    if: github.repository == 'shaikhrais/sparksprint-importclose' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install synthetic document and OCR dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install --disable-pip-version-check --no-input -r requirements-fixture.txt
+          tesseract --version
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Verify fixture hashes
+        run: npm run check
+      - name: Run desktop, tablet and mobile browser workflow
+        run: node qa/portal-browser.mjs
+      - name: Run automated synthetic tests
+        if: success() || failure()
+        run: npm test
+      - name: Verify real production admission remains blocked
+        if: success() || failure()
+        run: |
+          set +e
+          npm run readiness
+          code=$?
+          set -e
+          test "$code" -eq 2
