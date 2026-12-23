@@ -40,7 +40,7 @@
     {
       "id": "external-integrations",
       "status": "blocked",
-      "evidence": "No customer/provider authorization, commercial terms or credential/route review."
+      "evidence": "Five-family read-only fixture connector rehearsal passed, but no actual provider APIs, customer/provider authorization, commercial terms, verified real source schemas or credential/route review."
     }
   ]
 }
