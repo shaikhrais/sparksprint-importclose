@@ -17,7 +17,7 @@ const q=(s:string)=>'"'+s.replaceAll('"','""')+'"';
 const csv=(table:string[][])=>Buffer.from(table.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n');
 const workerPath=fileURLToPath(new URL('./document-worker.py',import.meta.url));
 function localOnly(){if(process.env.NODE_ENV==='production')fail('PRODUCTION_EXTRACTION_DISABLED')}
-export function liveExtractionAdmission(){return {allowed:false,mode:'fixture_only',reasons:['approved real source formats and transfer authority absent','isolated parser sandbox and malware/CDR controls not qualified','OCR and human source-control review not validated']}}
+export function liveExtractionAdmission(){return {allowed:false,mode:'fixture_only',reasons:['approved real source formats and transfer authority absent','isolated parser sandbox and malware/CDR controls not qualified','real OCR and actual human source-control review not qualified']}}
 function worker(format:Exclude<Format,'csv'>,op:'generate'|'extract',payload:Record<string,unknown>){
  localOnly();
  const result=spawnSync('python3',['-I',workerPath],{input:JSON.stringify({fixture_only:true,format,op,...payload}),encoding:'utf8',timeout:15000,maxBuffer:2097152,env:{PATH:process.env.PATH??'',LANG:'C.UTF-8'}});

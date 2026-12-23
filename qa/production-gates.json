@@ -25,7 +25,7 @@
     {
       "id": "source-formats",
       "status": "blocked",
-      "evidence": "W15 local mixed-format sample CSV/XLSX/single-page text-PDF extraction, review and original lineage verified. Actual customer source formats, scanned/arbitrary PDFs, OCR, hardened parser isolation and malware/CDR controls unqualified."
+      "evidence": "W15 mixed-format and W16 local Tesseract OCR of six controlled synthetic scans, confidence/evidence and simulated review passed. Actual customer formats, arbitrary layouts and OCR accuracy, actual human review UI, hardened parser isolation and malware/CDR controls unqualified."
     },
     {
       "id": "production-security-recovery",
