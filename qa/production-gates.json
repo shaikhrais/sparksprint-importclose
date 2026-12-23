@@ -5,7 +5,7 @@
     {
       "id": "browser-accessibility",
       "status": "blocked",
-      "evidence": "W13 keyboard/focus and responsive source and W17 split-screen OCR review source plus expanded browser QA script. Chromium launcher lacks executable; actual browser, manual visual and assistive-technology acceptance pending. W10.A expanded onboarding/evidence/operations browser script syntax checked; Chromium launch still fails."
+      "evidence": "Historical local Chromium launch lacked executable. Hosted synthetic Chromium automated desktop, tablet and mobile workflow, keyboard focus, role scope and responsive navigation passed with 261/261 automated tests and 32 source hashes on 2026-12-23 at 504b9899a5b4cbb7834a8a5d06afd2e29fddc516; https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51433705412. Manual visual and assistive-technology acceptance remains pending; production gate blocked."
     },
     {
       "id": "identity-and-access",

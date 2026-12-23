@@ -72,3 +72,7 @@ Do not introduce W13 or later parent work orders. Report the subtask under its p
 | W11.A | LOCAL PASS / REAL PILOT BLOCKED | One integrated API handover test, 261 total; fresh consent-gated tenants, 16 datasets each, 9/0 candidates, exact cost, request/reply/closure, approved report receipt, dry run without publication, tenant isolation and integrity, real pilot/live admission denied. |
 
 All six fixed local subtasks have completed their local scope. Real approval, data, host and provider gates are not complete. No further parent work orders are authorized.
+
+### W10.A supplemental browser evidence (no new parent or subtask)
+
+[Hosted synthetic QA passed](https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51433705412) on `504b9899a5b4cbb7834a8a5d06afd2e29fddc516`: Chromium desktop and 320/390/768px navigation, keyboard and customer/admin isolation; 261/261 tests, 32 source hashes, and production denial confirmed. Historical local browser launch failure remains accurately recorded above; manual visual/assistive-technology and production release gates are not cleared.

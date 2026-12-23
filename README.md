@@ -82,3 +82,5 @@ W11.A completes the [synthetic customer/admin handover](docs/W11-A-HANDOVER.md).
 ## Isolated browser QA
 
 The [synthetic browser workflow](.github/workflows/fixture-browser-qa.yml) runs on a standard public-repository GitHub-hosted runner against its own loopback portal. It uses only generated fixtures, has read-only repository permission, and does not upload artifacts, deploy, connect to providers or access production. Actual run results are available in [GitHub Actions](https://github.com/shaikhrais/sparksprint-importclose/actions); a configured workflow is not evidence of a passing run. Manual accessibility acceptance and all real production gates remain separate. The npm package intentionally retains its private publishing flag.
+
+Verified [hosted synthetic browser and automated QA run 51433705412](https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51433705412) (2026-12-23): 261/261 tests and Chromium desktop/tablet/mobile workflow passed; actual production release, manual visual and assistive technology acceptance still blocked.
