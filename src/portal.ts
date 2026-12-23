@@ -14,6 +14,7 @@ import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
 import {syncExceptionPublication,exceptionQueue,changeException,exceptionHistory,draftReminders,acknowledgeDraft,ExceptionError} from './exceptions.ts';
 import {reviewExportList,reviewExportPreview,releaseReviewExport,reviewExportItem,reviewExportDownload,acknowledgeReviewExport,ReviewExportError} from './review-exports.ts';
 import {createReconciliationJobs,JobError,JobBlocked} from './reconciliation-jobs.ts';
+import {operationsView,OperationsError} from './operations.ts';
 import {createOnboarding,OnboardingError} from './onboarding.ts';
 import {getPortalRoute,validPortalQuery,openApiDocument} from './portal-contract.ts';
 import type {Finding} from './rules/procurement.ts';
@@ -30,7 +31,7 @@ type Session={persona:Persona,token:string,expires:number};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
- '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/onboarding.js':['onboarding.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/review-exports.js':['review-exports.js','text/javascript; charset=utf-8'],'/reconciliation-jobs.js':['reconciliation-jobs.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
+ '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/onboarding.js':['onboarding.js','text/javascript; charset=utf-8'],'/operations.js':['operations.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/review-exports.js':['review-exports.js','text/javascript; charset=utf-8'],'/reconciliation-jobs.js':['reconciliation-jobs.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
 };
 class PortalError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireReply(r:{status:number,body:unknown},allowed:number[]){if(!allowed.includes(r.status))throw new PortalError(r.status,String(obj(r.body).error??'FIXTURE_TASK_FAILED'));return obj(r.body)}
@@ -234,6 +235,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
    if(route.access==='customer'&&s.persona.mode!=='customer')throw new PortalError(403,'CUSTOMER_FIXTURE_REQUIRED');
    checkQuery();
    const active=()=>{if(currentSession(req)?.key!==s.key)throw new PortalError(401,'SIGN_IN_TO_FIXTURE')};
+   if(method==='GET'&&path==='/api/operations'){const t=s.persona.tenant,a=s.persona.user;send(res,200,operationsView(db,t,a,s.persona.mode,onboarding.view(t,a),Date.now(),options.jobClock?.()??Date.now(),!!options.scheduler));return;}
    if(method==='GET'&&path==='/api/onboarding'){send(res,200,onboarding.view(s.persona.tenant,s.persona.user));return;}
    if(method==='POST'&&['/api/onboarding/propose','/api/onboarding/authorize','/api/onboarding/accept','/api/onboarding/intake','/api/onboarding/revoke'].includes(path)){
     throttle(s.key+':action',20);const b=await body(req);active();
@@ -364,7 +366,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
     send(res,200,{review_state:b.state,candidate_status:'candidate_review'});return;
    }
    throw new PortalError(404,'NOT_FOUND');
-  }catch(e){if(!res.headersSent)send(res,e instanceof OnboardingError?e.status:e instanceof JobError?e.status:e instanceof ReviewExportError?e.status:e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof OnboardingError||e instanceof JobError||e instanceof ReviewExportError||e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
+  }catch(e){if(!res.headersSent)send(res,e instanceof OperationsError?e.status:e instanceof OnboardingError?e.status:e instanceof JobError?e.status:e instanceof ReviewExportError?e.status:e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof OperationsError||e instanceof OnboardingError||e instanceof JobError||e instanceof ReviewExportError||e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
  });
  server.requestTimeout=10000;server.headersTimeout=5000;server.maxHeadersCount=40;server.maxConnections=32;server.maxRequestsPerSocket=100;
  // Explicit local opt-in only. Each poll handles one due job per fixture tenant.

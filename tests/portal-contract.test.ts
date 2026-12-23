@@ -138,3 +138,10 @@ test('W03.A onboarding success envelopes match six documented operations',async(
   q=await p.ok('/api/onboarding/revoke','POST',scope(q),c);assert.equal(q.state,'revoked');
  }finally{await p.close()}
 });
+test('W09.A operations response schema and admin-only health projection',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),c=await p.login('customer-a');
+  const admin=await p.ok('/api/operations','GET',{},a),customer=await p.ok('/api/operations','GET',{},c);
+  assert.ok(admin.health);assert.equal(customer.health,undefined);assert.equal(admin.live_monitoring,false);
+ }finally{await p.close()}
+});
