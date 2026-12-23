@@ -10,7 +10,7 @@
     {
       "id": "identity-and-access",
       "status": "blocked",
-      "evidence": "Real identity provider, MFA, invitation, tenant-role provisioning and delegated access approval not configured."
+      "evidence": "W14 separate synthetic identity service exercised mock-MFA receipts, tenant-scoped invitations, role access and revocation. Real identity provider, actual MFA, hosted sessions/identity UI, account recovery and delegated access acceptance not configured."
     },
     {
       "id": "hosting-and-secrets",
