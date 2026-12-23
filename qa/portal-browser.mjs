@@ -111,10 +111,10 @@ try{
  await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();
  await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
  assert.equal(await desktop.getByText('Imported · reconciled',{exact:true}).count(),3);
- // The initial CSV report and supplemental OCR publication are both preserved.
- await desktop.waitForFunction(()=>document.querySelectorAll('.ocr-history-row').length===2);
+ // Supplemental OCR with unchanged evidence reuses the initial CSV publication.
+ await desktop.waitForFunction(()=>document.querySelectorAll('.ocr-history-row').length===1);
  const beforeAmendment=await desktop.locator('.ocr-history-row button').allTextContents();
- assert.equal(new Set(beforeAmendment).size,2);
+ assert.equal(new Set(beforeAmendment).size,1);
  await snapshot(desktop,'admin-ocr-imported.png');
  // W19: generate a single controlled amended invoice and verify all new fields.
  await desktop.getByRole('button',{name:'Open Commercial invoice',exact:true}).click();
@@ -134,13 +134,13 @@ try{
  await desktop.getByRole('button',{name:'Import verified set & reconcile'}).click();
  await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();
  await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
- // Three distinct publications: initial CSV, supplemental OCR, and the approved amendment.
- await desktop.waitForFunction(()=>document.querySelectorAll('.ocr-history-row').length===3);
+ // One initial CSV/supplemental publication and one amended publication; scope to history rows, not menu labels.
+ await desktop.waitForFunction(()=>document.querySelectorAll('.ocr-history-row').length===2);
  const afterAmendment=await desktop.locator('.ocr-history-row button').allTextContents();
- assert.equal(new Set(afterAmendment).size,3);
+ assert.equal(new Set(afterAmendment).size,2);
  assert.deepEqual(afterAmendment.slice(1),beforeAmendment);
  assert.equal(await desktop.locator('.ocr-history-row').filter({hasText:'· Current'}).count(),1);
- assert.equal(await desktop.locator('.ocr-history-row').filter({hasText:'· Historical'}).count(),2);
+ assert.equal(await desktop.locator('.ocr-history-row').filter({hasText:'· Historical'}).count(),1);
  await snapshot(desktop,'admin-ocr-revised.png');
  // W21 approve the exact customer-view snapshot, then exercise download and receipt as the customer.
  await desktop.getByRole('button',{name:'Review reports',exact:true}).click();
