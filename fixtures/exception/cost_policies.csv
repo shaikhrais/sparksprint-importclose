@@ -1,0 +1,2 @@
+"policy_id","version","shipment_id","currency","basis","tax_treatment","approved"
+"POL-1","1","IC-2611-001","CAD","accepted_units","recoverable","false"

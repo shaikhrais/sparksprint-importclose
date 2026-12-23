@@ -1,0 +1,2 @@
+"cad_id","cad_version","shipment_id","account_ref","declared_qty","declared_value_minor","duty_minor","tax_minor","currency","origin_evidence","origin_country"
+"CAD-SAMPLE-001","1","IC-2611-001","FICT-RM-01","980","1960000","98000","102900","CAD","missing","DE"

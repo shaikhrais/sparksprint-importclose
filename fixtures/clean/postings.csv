@@ -1,0 +1,4 @@
+"posting_id","statement_id","account_ref","reference","posting_date","kind","signed_minor","currency"
+"POST-DUTY","SOA-SAMPLE-002","FICT-RM-01","CAD-SAMPLE-002","2026-11-20","charge","45000","CAD"
+"POST-TAX","SOA-SAMPLE-002","FICT-RM-01","CAD-SAMPLE-002","2026-11-20","charge","77250","CAD"
+"POST-PAY","SOA-SAMPLE-002","FICT-RM-01","BANK-PAY-1","2026-11-26","payment","-122250","CAD"

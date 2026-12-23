@@ -1,0 +1,2 @@
+"receipt_id","shipment_id","sku","uom","received_qty","damaged_qty","accepted_qty","signed_pod"
+"GRN-001","IC-2611-001","SKU-001","EA","970","15","955","missing"

@@ -1,0 +1,346 @@
+{
+  "schema_version": "0.1.0",
+  "fixture_only": true,
+  "tenant_id": "TENANT-DEMO-A",
+  "datasets": {
+    "suppliers": [
+      {
+        "supplier_id": "SUP-001",
+        "name": "Fictitious Supplier 001",
+        "country": "DE",
+        "certificate_status": "missing",
+        "certificate_expiry": null
+      }
+    ],
+    "purchase_orders": [
+      {
+        "po_id": "PO-SAMPLE-001",
+        "line_id": "1",
+        "supplier_id": "SUP-001",
+        "sku": "SKU-001",
+        "uom": "EA",
+        "ordered_qty": 1000,
+        "currency": "CAD",
+        "unit_minor": 2000
+      }
+    ],
+    "invoices": [
+      {
+        "invoice_id": "INV-SAMPLE-001",
+        "line_id": "1",
+        "po_id": "PO-SAMPLE-001",
+        "po_line_id": "1",
+        "sku": "SKU-001",
+        "uom": "EA",
+        "invoiced_qty": 1000,
+        "currency": "CAD",
+        "unit_minor": 2000,
+        "line_minor": 2000000
+      }
+    ],
+    "shipments": [
+      {
+        "shipment_id": "IC-2611-001",
+        "po_id": "PO-SAMPLE-001",
+        "po_line_id": "1",
+        "sku": "SKU-001",
+        "uom": "EA",
+        "bill_of_lading": "BOL-SAMPLE-001",
+        "packed_qty": 980,
+        "shipped_qty": 980,
+        "eta": "2026-11-19",
+        "actual_arrival": "2026-11-21"
+      }
+    ],
+    "inspections": [
+      {
+        "inspection_id": "INSP-001",
+        "shipment_id": "IC-2611-001",
+        "sample_qty": 50,
+        "defect_qty": 1,
+        "result": "pass",
+        "threshold": "0.05"
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "DOC-1",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "commercial_invoice",
+        "evidence_status": "present",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-2",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "packing_list",
+        "evidence_status": "present",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-3",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "bill_of_lading",
+        "evidence_status": "present",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-4",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "origin_evidence",
+        "evidence_status": "missing",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-5",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "signed_pod",
+        "evidence_status": "missing",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-6",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "inspection_report",
+        "evidence_status": "present",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-7",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "supplier_certificate",
+        "evidence_status": "missing",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-8",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "statement",
+        "evidence_status": "present",
+        "record_version": 1
+      },
+      {
+        "document_id": "DOC-9",
+        "shipment_id": "IC-2611-001",
+        "document_kind": "cad",
+        "evidence_status": "present",
+        "record_version": 1
+      }
+    ],
+    "freight": [
+      {
+        "freight_id": "FRT-001",
+        "shipment_id": "IC-2611-001",
+        "quote_minor": 150000,
+        "actual_minor": 185000,
+        "currency": "CAD",
+        "extra_approval": "unapproved"
+      }
+    ],
+    "customs": [
+      {
+        "cad_id": "CAD-SAMPLE-001",
+        "cad_version": 1,
+        "shipment_id": "IC-2611-001",
+        "account_ref": "FICT-RM-01",
+        "declared_qty": 980,
+        "declared_value_minor": 1960000,
+        "duty_minor": 98000,
+        "tax_minor": 102900,
+        "currency": "CAD",
+        "origin_evidence": "missing",
+        "origin_country": "DE"
+      }
+    ],
+    "receipts": [
+      {
+        "receipt_id": "GRN-001",
+        "shipment_id": "IC-2611-001",
+        "sku": "SKU-001",
+        "uom": "EA",
+        "received_qty": 970,
+        "damaged_qty": 15,
+        "accepted_qty": 955,
+        "signed_pod": "missing"
+      }
+    ],
+    "statements": [
+      {
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "period_start": "2026-11-01",
+        "period_end": "2026-11-30",
+        "currency": "CAD",
+        "opening_minor": 0,
+        "closing_minor": -20000
+      }
+    ],
+    "postings": [
+      {
+        "posting_id": "POST-DUTY",
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "reference": "CAD-SAMPLE-001",
+        "posting_date": "2026-11-20",
+        "kind": "charge",
+        "signed_minor": 98000,
+        "currency": "CAD"
+      },
+      {
+        "posting_id": "POST-TAX",
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "reference": "CAD-SAMPLE-001",
+        "posting_date": "2026-11-20",
+        "kind": "charge",
+        "signed_minor": 102900,
+        "currency": "CAD"
+      },
+      {
+        "posting_id": "POST-PAY",
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "reference": "BANK-PAY-1",
+        "posting_date": "2026-11-26",
+        "kind": "payment",
+        "signed_minor": -200900,
+        "currency": "CAD"
+      },
+      {
+        "posting_id": "POST-OTHER",
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "reference": "OTHER-CHARGE",
+        "posting_date": "2026-11-24",
+        "kind": "charge",
+        "signed_minor": 30000,
+        "currency": "CAD"
+      },
+      {
+        "posting_id": "POST-CREDIT",
+        "statement_id": "SOA-SAMPLE-001",
+        "account_ref": "FICT-RM-01",
+        "reference": "CREDIT-1",
+        "posting_date": "2026-11-28",
+        "kind": "credit",
+        "signed_minor": -50000,
+        "currency": "CAD"
+      }
+    ],
+    "broker_lines": [
+      {
+        "row_id": "BR-1",
+        "broker_invoice": "BRINV-001",
+        "fee_ref": "CAD-SAMPLE-001-DUTY",
+        "cad_id": "CAD-SAMPLE-001",
+        "kind": "duty_pass_through",
+        "currency": "CAD",
+        "amount_minor": 98000
+      },
+      {
+        "row_id": "BR-2",
+        "broker_invoice": "BRINV-001",
+        "fee_ref": "CAD-SAMPLE-001-TAX",
+        "cad_id": "CAD-SAMPLE-001",
+        "kind": "tax_pass_through",
+        "currency": "CAD",
+        "amount_minor": 102900
+      },
+      {
+        "row_id": "BR-3",
+        "broker_invoice": "BRINV-001",
+        "fee_ref": "CAD-SAMPLE-001-FEE",
+        "cad_id": "CAD-SAMPLE-001",
+        "kind": "service_fee",
+        "currency": "CAD",
+        "amount_minor": 20000
+      },
+      {
+        "row_id": "BR-4",
+        "broker_invoice": "BRINV-001",
+        "fee_ref": "CAD-SAMPLE-001-FEE",
+        "cad_id": "CAD-SAMPLE-001",
+        "kind": "service_fee",
+        "currency": "CAD",
+        "amount_minor": 20000
+      }
+    ],
+    "ledger": [
+      {
+        "ledger_id": "GL-1",
+        "account_ref": "FICT-RM-01",
+        "period_end": "2026-11-30",
+        "currency": "CAD",
+        "closing_minor": 0
+      }
+    ],
+    "payments": [
+      {
+        "payment_id": "BANK-PAY-1",
+        "account_ref": "FICT-RM-01",
+        "reference": "BANK-PAY-1",
+        "date": "2026-11-26",
+        "currency": "CAD",
+        "amount_minor": 200900
+      }
+    ],
+    "cost_policies": [
+      {
+        "policy_id": "POL-1",
+        "version": 1,
+        "shipment_id": "IC-2611-001",
+        "currency": "CAD",
+        "basis": "accepted_units",
+        "tax_treatment": "recoverable",
+        "approved": false
+      }
+    ],
+    "cost_components": [
+      {
+        "component_id": "COST-0",
+        "shipment_id": "IC-2611-001",
+        "category": "goods",
+        "reference": "INV-SAMPLE-001",
+        "currency": "CAD",
+        "minor": 2000000,
+        "review_status": "pending"
+      },
+      {
+        "component_id": "COST-1",
+        "shipment_id": "IC-2611-001",
+        "category": "freight",
+        "reference": "FRT-001",
+        "currency": "CAD",
+        "minor": 185000,
+        "review_status": "pending"
+      },
+      {
+        "component_id": "COST-2",
+        "shipment_id": "IC-2611-001",
+        "category": "duty",
+        "reference": "CAD-SAMPLE-001",
+        "currency": "CAD",
+        "minor": 98000,
+        "review_status": "pending"
+      },
+      {
+        "component_id": "COST-3",
+        "shipment_id": "IC-2611-001",
+        "category": "insurance",
+        "reference": "INSURANCE-001",
+        "currency": "CAD",
+        "minor": 8000,
+        "review_status": "pending"
+      },
+      {
+        "component_id": "COST-4",
+        "shipment_id": "IC-2611-001",
+        "category": "brokerage",
+        "reference": "CAD-SAMPLE-001-FEE",
+        "currency": "CAD",
+        "minor": 20000,
+        "review_status": "pending"
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+"po_id","line_id","supplier_id","sku","uom","ordered_qty","currency","unit_minor"
+"PO-SAMPLE-001","1","SUP-001","SKU-001","EA","1000","CAD","2000"

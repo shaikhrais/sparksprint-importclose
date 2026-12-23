@@ -1,0 +1,8 @@
+# W02 local foundation
+The local migration creates 6 tables: tenants, users, memberships, source_files, canonical_rows, audit_events. Two synthetic accounts, seven enabled/disabled fixture roles, tenant-composite references, randomized in-memory expiring sessions and per-request membership resolution. The source loader verifies the fixture hash and exact CSV-to-packet correspondence. All list queries parameterized by the verified membership and requested tenant. Supplier is denied entirely until per-invite row-level authorization implemented. Audit trigger prevents update/delete through ordinary DB operations; not a tamper-proof external archive against database administrator access. No production endpoint or network listener exists.
+
+## Verified
+11 foundation tests plus W01 15 contract tests (26 pass). Two tenant file IDs coexist, unauthorized tenant and role reads denied, token revocation/expiry and disabled memberships honored, SQL-like inputs rejected, cross-tenant foreign key rejected, audit mutation blocked, tampered fixture rejected. Local database only, not deployed D1. No actual backups/restore or D1 remote acceptance yet. The synthetic identity adapter is not production auth and must not be exposed.
+
+## Remaining gates
+Real identity provider with MFA, OAuth or Cloudflare Access verification; per-resource scoped download; rate limiting, secure secret management, approved data region, backup restore and retention review. Dedicated staging D1/R2 and Worker only after approval. W03 starts with safe local file parsing/quarantine and provenance, not real customer files. No paid dependencies.

@@ -1,0 +1,2 @@
+"cad_id","cad_version","shipment_id","account_ref","declared_qty","declared_value_minor","duty_minor","tax_minor","currency","origin_evidence","origin_country"
+"CAD-SAMPLE-002","1","IC-2611-002","FICT-RM-01","500","1500000","45000","77250","CAD","present","JP"

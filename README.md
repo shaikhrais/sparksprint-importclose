@@ -1,2 +1,24 @@
-# sparksprint-importclose
-ImportClose Canada by Spark Sprint Media Inc. — isolated synthetic QA, importer reconciliation and audit platform.
+# ImportClose Canada — Spark Sprint Media Inc.
+Private engineering starter, **synthetic local QA only**. No production deploy, credentials, real data, external API calls, customs submissions, accounting changes or payment handling.
+
+## Run
+Node.js 24+; no npm dependencies or paid services needed for W01.
+```sh
+npm run fixtures
+npm test
+npm run check
+```
+W01 defines 16 normalized source types across ten service layers and two fictional tenants, including separate CSV records and versioned JSON packets. CSVs are normalized test formats, not official CBSA exports. W01 tests the data contract and independent fixture arithmetic; W02 adds an isolated in-memory SQLite foundation, synthetic-session access checks, tenant-scoped source rows and append-only audit events. Production identity/MFA, Cloudflare deployment, provider adapters, OCR, reconciliation and UI are later work orders. Current static demo stays separate.
+
+## Contents
+- src/contract.ts: field constraints, enum values, row checks, scoped IDs and cross-record validation
+- src/generate.ts: synthetic datasets, source hashes
+- src/check.ts: manifest checks
+- fixtures/exception and fixtures/clean: 16 separately generated CSVs each; packet/manifest
+- fixtures/expected.json: independent expected outcomes, later engine acceptance oracle
+- migrations/0001_foundation.sql: isolated SQLite schema, tenant-scoped keys and audit triggers
+- src/store.ts: synthetic fixture loader and test-only read service with role checks
+- tests: local Node built-in test suite
+- docs: source-format requirements and work orders
+
+No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.

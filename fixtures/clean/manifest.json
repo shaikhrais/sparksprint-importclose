@@ -1,0 +1,135 @@
+{
+  "schema_version": "0.1.0",
+  "fixture_only": true,
+  "tenant_id": "TENANT-DEMO-B",
+  "files": [
+    {
+      "dataset": "suppliers",
+      "filename": "suppliers.csv",
+      "row_count": 1,
+      "sha256": "0fae4f9babea4dec5f1d78160f40e23c5ca917ab4315c709c4d775c6b17d24a9",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "purchase_orders",
+      "filename": "purchase_orders.csv",
+      "row_count": 1,
+      "sha256": "d5fe5af6f597c180545686363cb31affcd6f05a6801cd1b14d8b86874dec381a",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "invoices",
+      "filename": "invoices.csv",
+      "row_count": 1,
+      "sha256": "9222917effd1ba06aaa62f1873bf4d9487d01d1f1c978f17b6ead5e03f48ecd9",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "shipments",
+      "filename": "shipments.csv",
+      "row_count": 1,
+      "sha256": "762eb80842a1bb5bbd8e1cfbe6affa1b855e54a1b699dafe1be9976fc2febaf2",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "inspections",
+      "filename": "inspections.csv",
+      "row_count": 1,
+      "sha256": "ae240200b57a072d32ab147cc15bb30e901d89ce8543e66c75c924e453ad1023",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "documents",
+      "filename": "documents.csv",
+      "row_count": 9,
+      "sha256": "475c85d089eefcfb374e900f3c2b7cfa5e1f19fabbcd982ed24f0e0b8351c3c3",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "freight",
+      "filename": "freight.csv",
+      "row_count": 1,
+      "sha256": "0381b8691ae7b81ec32336fba3bd85332524bd7bf5d731761b349149d5ff8dd1",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "customs",
+      "filename": "customs.csv",
+      "row_count": 1,
+      "sha256": "39cfe2b546c0b02a9967736914488150a8e7a966464794acf1b210f75e46296b",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "receipts",
+      "filename": "receipts.csv",
+      "row_count": 1,
+      "sha256": "2e9d415b86c60c264c6434f618dca0a6754c014cd0d8b125083f08fe68338cf2",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "statements",
+      "filename": "statements.csv",
+      "row_count": 1,
+      "sha256": "1e051e84a2c715ac64dbd956f744b59bf9d7c8446a733b18f27fb927c4a85335",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "postings",
+      "filename": "postings.csv",
+      "row_count": 3,
+      "sha256": "b94b05d7b763183877dd86dab382a73f86437be9d9fc0b027a9a9d94cf4050e6",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "broker_lines",
+      "filename": "broker_lines.csv",
+      "row_count": 3,
+      "sha256": "5ebc7941d1165ae21c40266ac8658db1c5b40cdbeca4ffe10dd007da8866adb7",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "ledger",
+      "filename": "ledger.csv",
+      "row_count": 1,
+      "sha256": "946dd2d3a230a7dfa9b2c96962dc432067412e07f4baae97198ca3616b6e4bbc",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "payments",
+      "filename": "payments.csv",
+      "row_count": 1,
+      "sha256": "1c8d92b01b1935dcd4e386c4fab6c3a98d09c8ae088fe0741efea4bab7de025a",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "cost_policies",
+      "filename": "cost_policies.csv",
+      "row_count": 1,
+      "sha256": "cd023d5f35678e2794c27f917cd51ae8e4c288ff53d8f02b9f1be2a2594a12a8",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    },
+    {
+      "dataset": "cost_components",
+      "filename": "cost_components.csv",
+      "row_count": 5,
+      "sha256": "568a7cd4ba16b4b45ee6654ac61e7f047dbbc9f0c740e61f155fa9c3faf61cb5",
+      "format": "normalized_fixture_csv",
+      "tenant_id": "TENANT-DEMO-B"
+    }
+  ]
+}

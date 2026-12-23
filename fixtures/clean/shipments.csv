@@ -1,0 +1,2 @@
+"shipment_id","po_id","po_line_id","sku","uom","bill_of_lading","packed_qty","shipped_qty","eta","actual_arrival"
+"IC-2611-002","PO-SAMPLE-002","1","SKU-002","EA","BOL-SAMPLE-002","500","500","2026-11-19","2026-11-19"

@@ -1,0 +1,2 @@
+"inspection_id","shipment_id","sample_qty","defect_qty","result","threshold"
+"INSP-002","IC-2611-002","50","0","pass","0.05"

@@ -1,0 +1,2 @@
+"invoice_id","line_id","po_id","po_line_id","sku","uom","invoiced_qty","currency","unit_minor","line_minor"
+"INV-SAMPLE-001","1","PO-SAMPLE-001","1","SKU-001","EA","1000","CAD","2000","2000000"

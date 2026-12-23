@@ -1,0 +1,10 @@
+{
+ "note":"Independent acceptance oracle for future W05-W08 rules; no rule engine is implemented in this work order. Monetary values are nominal or provisional, not proven recoveries.",
+ "exception":{
+   "ordered":1000,"invoiced":1000,"packed":980,"shipped":980,"received":970,"damaged":15,"accepted":955,
+   "invoice_excess_over_shipped_qty":20,"shipment_short_qty":10,"nominal_damage_minor":30000,"unapproved_freight_minor":35000,"duplicate_fee_minor":20000,"statement_computed_closing_minor":-20000,"ledger_closing_minor":0,
+   "provisional_cost_minor":2311000,
+   "expected_issue_ids":["SUP-01","PO-01","QC-01","FRT-01","CUS-01","WH-01","FIN-02","FIN-01","AUD-01"]
+ },
+ "clean":{"ordered":500,"invoiced":500,"packed":500,"shipped":500,"received":500,"damaged":0,"accepted":500,"statement_computed_closing_minor":0,"ledger_closing_minor":0,"provisional_cost_minor":1656000,"expected_issue_ids":[]}
+}

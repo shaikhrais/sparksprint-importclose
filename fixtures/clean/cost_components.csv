@@ -1,0 +1,6 @@
+"component_id","shipment_id","category","reference","currency","minor","review_status"
+"COST-0","IC-2611-002","goods","INV-SAMPLE-002","CAD","1500000","approved"
+"COST-1","IC-2611-002","freight","FRT-002","CAD","90000","approved"
+"COST-2","IC-2611-002","duty","CAD-SAMPLE-002","CAD","45000","approved"
+"COST-3","IC-2611-002","insurance","INSURANCE-002","CAD","6000","approved"
+"COST-4","IC-2611-002","brokerage","CAD-SAMPLE-002-FEE","CAD","15000","approved"

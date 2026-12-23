@@ -1,0 +1,4 @@
+"row_id","broker_invoice","fee_ref","cad_id","kind","currency","amount_minor"
+"BR-1","BRINV-002","CAD-SAMPLE-002-DUTY","CAD-SAMPLE-002","duty_pass_through","CAD","45000"
+"BR-2","BRINV-002","CAD-SAMPLE-002-TAX","CAD-SAMPLE-002","tax_pass_through","CAD","77250"
+"BR-3","BRINV-002","CAD-SAMPLE-002-FEE","CAD-SAMPLE-002","service_fee","CAD","15000"

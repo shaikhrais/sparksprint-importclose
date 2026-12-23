@@ -1,0 +1,73 @@
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createHash,randomBytes} from 'node:crypto';
+import {SCHEMAS,validatePacket,type Dataset,type Packet} from './contract.ts';
+type Role='customer_admin'|'analyst'|'warehouse'|'supplier'|'finance'|'customs_reviewer';
+type Reply={status:number,body:unknown};
+const finance=new Set(['statements','postings','broker_lines','ledger','payments','cost_policies','cost_components']);
+const warehouse=new Set(['shipments','receipts','inspections']);
+const customs=new Set(['customs','documents','shipments']);
+const roleRead=(role:Role,dataset:Dataset)=>role==='customer_admin'||role==='analyst'||role==='finance'&&finance.has(dataset)||role==='warehouse'&&warehouse.has(dataset)||role==='customs_reviewer'&&customs.has(dataset);
+// Supplier row-level invite constraints are not implemented yet: role deliberately sees no records.
+export function openLocal():DatabaseSync{
+ const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_foundation.sql',import.meta.url),'utf8'));return db;
+}
+export function seedSynthetic(db:DatabaseSync,packet:Packet,manifest:{tenant_id:string,fixture_only:boolean,files:{dataset:Dataset,filename:string,row_count:number,sha256:string,tenant_id:string}[]},readSource:(filename:string)=>Buffer){
+ if(validatePacket(packet).length||manifest.tenant_id!==packet.tenant_id||!manifest.fixture_only||manifest.files.length!==Object.keys(SCHEMAS).length)throw Error('invalid synthetic fixture');
+ const sets=new Set<string>(),verified=[];
+ for(const f of manifest.files){
+  if(!Object.hasOwn(SCHEMAS,f.dataset)||sets.has(f.dataset)||f.filename!==f.dataset+'.csv'||f.tenant_id!==packet.tenant_id||f.row_count!==packet.datasets[f.dataset].length)throw Error('manifest mismatch');
+  const buffer=readSource(f.filename);
+  if(createHash('sha256').update(buffer).digest('hex')!==f.sha256)throw Error('hash mismatch');
+  // Fixture-only seed verifies source format and exact canonical correspondence.
+  const keys=Object.keys(SCHEMAS[f.dataset]),q=(v:unknown)=>'"'+(v===null?'':String(v)).replaceAll('"','""')+'"';
+  const expected=[keys.map(q).join(','),...packet.datasets[f.dataset].map(r=>keys.map(k=>q(r[k])).join(','))].join('\r\n')+'\r\n';
+  if(!buffer.equals(Buffer.from(expected)))throw Error('source does not match normalized packet');
+  sets.add(f.dataset);verified.push(f);
+ }
+ db.exec('BEGIN');
+ try{
+ db.prepare('INSERT INTO tenants(id,label,fixture_only) VALUES(?,?,1)').run(packet.tenant_id,packet.tenant_id);
+ for(const f of verified){
+  const id='SRC-'+f.dataset;
+  db.prepare('INSERT INTO source_files(tenant_id,id,dataset,sha256,row_count,stage) VALUES(?,?,?,?,?,?)').run(packet.tenant_id,id,f.dataset,f.sha256,f.row_count,'synthetic_verified');
+  for(const [i,row] of packet.datasets[f.dataset].entries())db.prepare('INSERT INTO canonical_rows(tenant_id,dataset,row_key,source_id,source_row,revision,body) VALUES(?,?,?,?,?,1,?)').run(packet.tenant_id,f.dataset,String(i+1),id,i+1,JSON.stringify(row));
+ }
+ db.exec('COMMIT');
+ }catch(e){db.exec('ROLLBACK');throw e;}
+}
+export function loadFixtures(db:DatabaseSync){
+ for(const name of ['exception','clean']){
+ const dir=new URL('../fixtures/'+name+'/',import.meta.url);
+ seedSynthetic(db,JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')),JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8')),filename=>readFileSync(new URL(filename,dir)));
+ }
+ for(const id of ['ALICE','BOB','ANALYST','WAREHOUSE','FINANCE','CUSTOMS','SUPPLIER','DISABLED'])db.prepare('INSERT INTO users(id,enabled) VALUES(?,?)').run(id,id==='DISABLED'?0:1);
+ for(const [user,tenant,role] of [
+ ['ALICE','TENANT-DEMO-A','customer_admin'],['BOB','TENANT-DEMO-B','customer_admin'],
+ ['ANALYST','TENANT-DEMO-A','analyst'],['WAREHOUSE','TENANT-DEMO-A','warehouse'],['FINANCE','TENANT-DEMO-A','finance'],
+ ['CUSTOMS','TENANT-DEMO-A','customs_reviewer'],['SUPPLIER','TENANT-DEMO-A','supplier'],['DISABLED','TENANT-DEMO-A','customer_admin']
+ ])db.prepare('INSERT INTO memberships(tenant_id,user_id,role,enabled) VALUES(?,?,?,1)').run(tenant,user,role);
+}
+// QA-only test adapter, not internet-exposed or a production authentication mechanism.
+// Principal derived from an opaque, random in-memory token and membership lookup every request.
+export function createLocalService(db:DatabaseSync){
+ const sessions=new Map<string,{user:string,expires:number}>();
+ function issueFixtureSession(user:string,ttlMs=3600000):string{
+  const u=db.prepare('SELECT enabled FROM users WHERE id=?').get(user);if(!u||u.enabled!==1)throw Error('disabled or unknown');
+  const t=randomBytes(32).toString('hex');sessions.set(t,{user,expires:Date.now()+ttlMs});return t;
+ }
+ function audit(tenant:string,user:string,op:string,dataset:string|null,outcome:'allowed'|'denied'){
+ db.prepare('INSERT INTO audit_events(tenant_id,actor_id,operation,target_dataset,outcome) VALUES(?,?,?,?,?)').run(tenant,user,op,dataset,outcome);
+ }
+ function readRows(token:string,tenant:string,dataset:string):Reply{
+  const session=sessions.get(token);if(!session||session.expires<=Date.now())return {status:401,body:{error:'unauthenticated'}};
+  const member=db.prepare('SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.user_id=? AND m.enabled=1 AND u.enabled=1').get(tenant,session.user);
+  if(!member)return {status:403,body:{error:'forbidden'}}; // Don't enumerate tenant existence or log customer data.
+  if(!Object.hasOwn(SCHEMAS,dataset))return {status:404,body:{error:'not found'}};
+  if(!roleRead(member.role as Role,dataset as Dataset)){audit(tenant,session.user,'read_dataset',dataset,'denied');return {status:403,body:{error:'forbidden'}};}
+  const rows=db.prepare('SELECT row_key,revision,source_id,source_row,body FROM canonical_rows WHERE tenant_id=? AND dataset=? ORDER BY CAST(row_key AS INTEGER) LIMIT 100').all(tenant,dataset).map(r=>({row_key:r.row_key,revision:r.revision,source_id:r.source_id,source_row:r.source_row,data:JSON.parse(String(r.body))}));
+  audit(tenant,session.user,'read_dataset',dataset,'allowed');
+  return {status:200,body:{dataset,rows,fixture_only:true}};
+ }
+ return {issueFixtureSession,readRows,revoke:(token:string)=>sessions.delete(token)};
+}
