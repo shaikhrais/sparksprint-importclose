@@ -35,6 +35,27 @@ try{
  await desktop.getByRole('button',{name:'Overview',exact:true}).click();await desktop.getByText('CAD 23,110.00',{exact:true}).waitFor();
  assert.equal(await desktop.locator('.layer-row').count(),10);assert.equal(await desktop.locator('[aria-current="page"]').textContent(),'Overview');
  await noOverflow(desktop);await snapshot(desktop,'admin-desktop.png');
+
+ // W03.A and W09.A/B: exercise exact sample onboarding and evidence request in the UI.
+ const nav=async(label,heading)=>{await desktop.getByRole('button',{name:label,exact:true}).click();await desktop.getByRole('heading',{name:heading,exact:true}).waitFor()};
+ const waitAction=async(label,path)=>{const response=desktop.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');await desktop.getByRole('button',{name:label,exact:true}).first().click();assert.equal((await response).status(),200)};
+ await nav('Customer onboarding','Controlled sample onboarding');
+ await waitAction('Propose seven-day sample scope','/api/onboarding/propose');
+ await desktop.getByText('Awaiting explicit sample customer authorization.',{exact:true}).waitFor();
+ await open(desktop,'customer-a');await nav('Customer onboarding','Controlled sample onboarding');
+ await waitAction('Authorize listed sample files','/api/onboarding/authorize');
+ await desktop.getByText('Customer authorized the listed sample scope. Awaiting admin source acceptance.',{exact:true}).waitFor();
+ await open(desktop,'admin-a');await nav('Customer onboarding','Controlled sample onboarding');
+ await waitAction('Accept verified sample scope','/api/onboarding/accept');
+ await desktop.getByRole('button',{name:'Stage and verify approved sample files',exact:true}).waitFor();
+ await waitAction('Stage and verify approved sample files','/api/onboarding/intake');
+ await desktop.getByText('Exact bundled sample files staged and verified.',{exact:true}).waitFor();
+ await nav('Operations and activity','Operations and activity');await desktop.getByRole('heading',{name:'Job health',exact:true}).waitFor();await noOverflow(desktop);
+ await nav('Evidence requests','Evidence requests');await waitAction('Create sample request','/api/evidence-requests/create');await desktop.getByRole('cell',{name:'requested',exact:true}).waitFor();
+ await open(desktop,'customer-a');await nav('Evidence requests','Evidence requests');await waitAction('Submit sample reply','/api/evidence-requests/respond');await desktop.getByRole('cell',{name:'responded',exact:true}).waitFor();
+ await nav('Operations and activity','Operations and activity');assert.equal(await desktop.getByRole('heading',{name:'Job health',exact:true}).count(),0);
+ await open(desktop,'admin-a');await nav('Evidence requests','Evidence requests');await waitAction('Close request','/api/evidence-requests/close');await desktop.getByRole('cell',{name:'closed',exact:true}).waitFor();
+
  await desktop.getByRole('button',{name:'Exception tasks',exact:true}).click();
  await desktop.getByRole('heading',{name:'Exception management',exact:true}).waitFor();
  assert.equal(await desktop.getByRole('button',{name:'Assign',exact:true}).count(),9);
@@ -145,10 +166,10 @@ try{
   try{
    await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
    await noOverflow(mobile);await snapshot(mobile,'customer-'+width+'.png');
-   for(const nav of ['Service layers','Review queue','Exception tasks','Review reports','Document verification','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
+   for(const nav of ['Service layers','Review queue','Exception tasks','Review reports','Document verification','Customer onboarding','Operations and activity','Evidence requests','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
    await mobile.getByRole('button',{name:'Close workspace'}).click();await mobile.locator('#welcome').waitFor();assert.equal(await mobile.locator('#content').textContent(),'');
   }finally{await mobile.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, approved review exports and customer receipt, local reconciliation jobs, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, approved review exports and customer receipt, local reconciliation jobs, controlled onboarding, scoped operations and structured evidence requests, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
 }finally{await browser.close();if(p)await p.close()}

@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (258 tests after W08.A)
+- tests: local Node built-in test suite (261 tests after W11.A)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -74,3 +74,7 @@ W09.A adds a scoped read-only [operations and local recovery view](docs/W09-A-OP
 W09.B adds [structured sample evidence requests and replies](docs/W09-B-EVIDENCE.md), without external communication or real source modification.
 
 W08.A adds the [cross-layer and mock connector regression matrix](docs/W08-A-REGRESSION.md).
+
+W10.A completes [local release qualification](docs/W10-A-QUALIFICATION.md); actual browser and production gates remain blocked.
+
+W11.A completes the [synthetic customer/admin handover](docs/W11-A-HANDOVER.md). The original twelve work orders have completed their local scope; real pilot and integration admission remain denied.

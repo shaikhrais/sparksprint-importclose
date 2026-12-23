@@ -5,7 +5,7 @@
     {
       "id": "browser-accessibility",
       "status": "blocked",
-      "evidence": "W13 keyboard/focus and responsive source and W17 split-screen OCR review source plus expanded browser QA script. Chromium launcher lacks executable; actual browser, manual visual and assistive-technology acceptance pending."
+      "evidence": "W13 keyboard/focus and responsive source and W17 split-screen OCR review source plus expanded browser QA script. Chromium launcher lacks executable; actual browser, manual visual and assistive-technology acceptance pending. W10.A expanded onboarding/evidence/operations browser script syntax checked; Chromium launch still fails."
     },
     {
       "id": "identity-and-access",
@@ -15,7 +15,7 @@
     {
       "id": "hosting-and-secrets",
       "status": "blocked",
-      "evidence": "W13 isolated local candidate package and tamper rejection verified; hosted staging, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed."
+      "evidence": "W13 isolated local candidate package and tamper rejection verified; hosted staging, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed. W10.A final local isolated release qualification only."
     },
     {
       "id": "privacy-and-contract",
@@ -30,12 +30,12 @@
     {
       "id": "production-security-recovery",
       "status": "blocked",
-      "evidence": "W10 local backup/restore and rate controls, W18 local durable journal and rollback/restore tests, W19 local version migration, publication-link rollback and restart checks; W20 local exception journal, scoped reviewer queues, draft-only notifications and atomic publication checks; W21 local approved redacted snapshots, integrity-checked downloads, customer receipt and backup/restore; W22 local leased reconciliation jobs, rollback, bounded retry, restart and schedule controls. Independent security review, production restore drill, encryption/host access controls, load tests and operational runbook exercise pending."
+      "evidence": "W10 local backup/restore and rate controls, W18 local durable journal and rollback/restore tests, W19 local version migration, publication-link rollback and restart checks; W20 local exception journal, scoped reviewer queues, draft-only notifications and atomic publication checks; W21 local approved redacted snapshots, integrity-checked downloads, customer receipt and backup/restore; W22 local leased reconciliation jobs, rollback, bounded retry, restart and schedule controls. Independent security review, production restore drill, encryption/host access controls, load tests and operational runbook exercise pending. W10.A local abuse, unauthorized write and tampered evidence/backup rejection tested."
     },
     {
       "id": "customer-pilot",
       "status": "blocked",
-      "evidence": "Two synthetic consent-gated rehearsals passed; no real customer authority, approved sample transfer, actual acceptance or commercial terms."
+      "evidence": "Two synthetic consent-gated rehearsals passed; no real customer authority, approved sample transfer, actual acceptance or commercial terms. W11.A integrated consent-to-review and receipt handover verified via local API only."
     },
     {
       "id": "external-integrations",

@@ -10,16 +10,16 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 | W02 | Database, tenant isolation, roles, identity and access | W01 | W02, W14 | Hosted identity/MFA and role security |
 | W03 | Controlled customer onboarding, consent, source intake, staging and integrity | W01, W02; onboarding portal also uses W04 and W09 foundations already built | W03, W11 rehearsal, W18 intake | **W03.A local pass**: exact sample consent, receipt and source staging; approved secure real intake remains blocked |
 | W04 | CSV, XLSX, PDF and OCR extraction, mapping, revision and provenance | W03 intake foundation | W04, W15–W19 | Real format/accuracy qualification; explicit human review |
-| W05 | Supplier, purchase order, document reconciliation | W04 | W05 | Edge-case regression in W08.A; customer validation |
-| W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Edge-case regression in W08.A; customer validation |
-| W07 | Customs and finance evidence reconciliation | W04–W06 | W07 | Edge-case regression in W08.A; human review, no filings/payments |
+| W05 | Supplier, purchase order, document reconciliation | W04 | W05 | Regression passed in W08.A; customer validation |
+| W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Regression passed in W08.A; customer validation |
+| W07 | Customs and finance evidence reconciliation | W04–W06 | W07 | Regression passed in W08.A; human review, no filings/payments |
 | W08 | Landed cost, audit and cross-layer reconciliation | W05–W07 | W08 | **W08.A local pass**: deterministic reconciliation and mock connector edge-case regression, after W09 workflows |
 | W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A local pass** audit/operations and local recovery; **W09.B local pass** structured customer evidence request/reply; browser QA still pending |
-| W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A** final isolated qualification; real identity, hosting, privacy, recovery and security evidence require approval |
-| W11 | Managed pilot onboarding, handover and customer acceptance | W01–W10 | W11 local rehearsal | **W11.A** final local handover/go-no-go; real pilot only after explicit approval |
+| W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A local pass**: final isolated qualification; real identity, hosting, privacy, recovery and security evidence require approval |
+| W11 | Managed pilot onboarding, handover and customer acceptance | W01–W10 | W11 local rehearsal | **W11.A local pass**: final local handover/go-no-go; real pilot only after explicit approval |
 | W12 | Read-only data integrations, verified providers and operational rollout | W01–W11; mock adapters already available | W12 mock connectors | Provider/customer authority, actual schema qualification and commercial terms; no live integration without approval |
 
-## Remaining local execution queue (fixed scope)
+## Completed local execution queue (fixed scope)
 
 | Sequence | Subtask | Dependency | Acceptance criteria |
 |---|---|---|---|
@@ -27,8 +27,8 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 | 2 | W09.A Audit and operations (LOCAL PASS; former W25) | W03.A and existing W20–W23 features | Sanitized tenant activity, job health and local recovery drill |
 | 3 | W09.B Evidence requests and responses (LOCAL PASS; former W26) | W03.A and existing W20/W21 | Scoped structured synthetic customer request/reply, append-only status, no external messages |
 | 4 | W08.A Regression (LOCAL PASS; former W27) | W09.A/B, existing W05–W08/W12 mock adapters/W19/W22 | Deterministic edge-case and connector tests; no external providers |
-| 5 | W10.A Release-candidate qualification (former W28) | All above | Full tests, isolated package, local abuse/restore checks, browser only if available; disclose blocked hosted gates |
-| 6 | W11.A Pilot handover (former W29) | W10.A | Demo workflow, verified evidence, go/no-go and remaining owner approvals; no live transfer/deployment |
+| 5 | W10.A Release-candidate qualification (LOCAL PASS; former W28) | All above | Full tests, isolated package, local abuse/restore checks, browser only if available; disclose blocked hosted gates |
+| 6 | W11.A Pilot handover (LOCAL PASS; former W29) | W10.A | Demo workflow, verified evidence, go/no-go and remaining owner approvals; no live transfer/deployment |
 
 Do not introduce W13 or later parent work orders. Report the subtask under its parent. Finish safely achievable local work, then stop pending actual pilot/provider/hosting authorization.
 
@@ -68,3 +68,7 @@ Do not introduce W13 or later parent work orders. Report the subtask under its p
 | W09.A | LOCAL PASS / LIVE BLOCKED | Four new tests, 248 total; role-scoped sanitized activity, current job counters and expired lease signals, read-only OpenAPI response, actual isolated backup/restore and bounded retry recovery with unchanged publication. No inferred backup/host health; browser and real operations approval pending. |
 | W09.B | LOCAL PASS / LIVE BLOCKED | Six new tests, 254 total; v14 immutable request and append-only response history, exact candidate/dataset scope, role isolation, optimistic state changes, stale publication rejection, rollback and restore, five API routes. No attachment, free text, external messaging or live source changes. |
 | W08.A | LOCAL PASS / LIVE BLOCKED | Four new tests, 258 total; twelve seeded row permutations across both fixtures, 32 missing-dataset scenarios and exact provenance checks, critical cost source absence blocks numbers, five provider families transient recovery and invalid-page/row rejection. Existing fixture oracle unchanged: 9/0 candidates, nominal/provisional amounts only. |
+| W10.A | LOCAL PASS / LIVE BLOCKED | Two additional release tests, 260 at this checkpoint; final 261-test combined isolated package, fixture checks, abuse and unauthorized-write rejection, tampered storage/backup denial. Browser script syntax passes; actual Chromium launch failed; all eight release gates remain blocked. |
+| W11.A | LOCAL PASS / REAL PILOT BLOCKED | One integrated API handover test, 261 total; fresh consent-gated tenants, 16 datasets each, 9/0 candidates, exact cost, request/reply/closure, approved report receipt, dry run without publication, tenant isolation and integrity, real pilot/live admission denied. |
+
+All six fixed local subtasks have completed their local scope. Real approval, data, host and provider gates are not complete. No further parent work orders are authorized.
