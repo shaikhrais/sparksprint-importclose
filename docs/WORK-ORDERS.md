@@ -1,4 +1,38 @@
-# Work order register — 2026-12-23
+# ImportClose Canada — 12 parent work orders (2026-12-23)
+
+The original twelve work orders remain the fixed project scope. W13–W23 are completed engineering checkpoint IDs, not additional parent work orders. W24–W29 were proposed checkpoint IDs; they are retired as top-level work orders and their unfinished work is grouped below. No unverified implementation is marked complete. The 237-test W23 private-main checkpoint is the latest verified baseline. All completion statuses are synthetic/local only unless explicitly stated otherwise.
+
+## Dependency-ordered parent work orders
+
+| Parent | Implementation | Required preceding work | Verified checkpoints | Remaining completion gate |
+|---|---|---|---|---|
+| W01 | Source contracts, fixture data and 10 service-layer definitions | None | W01 | Validate actual importer source contracts during approved pilot |
+| W02 | Database, tenant isolation, roles, identity and access | W01 | W02, W14 | Hosted identity/MFA and role security |
+| W03 | Controlled customer onboarding, consent, source intake, staging and integrity | W01, W02; onboarding portal also uses W04 and W09 foundations already built | W03, W11 rehearsal, W18 intake | **W03.A**: finish local consent/source acceptance workflow; then approved secure real intake only |
+| W04 | CSV, XLSX, PDF and OCR extraction, mapping, revision and provenance | W03 intake foundation | W04, W15–W19 | Real format/accuracy qualification; explicit human review |
+| W05 | Supplier, purchase order, document reconciliation | W04 | W05 | Edge-case regression in W08.A; customer validation |
+| W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Edge-case regression in W08.A; customer validation |
+| W07 | Customs and finance evidence reconciliation | W04–W06 | W07 | Edge-case regression in W08.A; human review, no filings/payments |
+| W08 | Landed cost, audit and cross-layer reconciliation | W05–W07 | W08 | **W08.A**: deterministic reconciliation and mock connector edge-case regression, after W09 workflows |
+| W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A** audit/operations and local recovery; **W09.B** structured customer evidence request/reply; browser QA still pending |
+| W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A** final isolated qualification; real identity, hosting, privacy, recovery and security evidence require approval |
+| W11 | Managed pilot onboarding, handover and customer acceptance | W01–W10 | W11 local rehearsal | **W11.A** final local handover/go-no-go; real pilot only after explicit approval |
+| W12 | Read-only data integrations, verified providers and operational rollout | W01–W11; mock adapters already available | W12 mock connectors | Provider/customer authority, actual schema qualification and commercial terms; no live integration without approval |
+
+## Remaining local execution queue (fixed scope)
+
+| Sequence | Subtask | Dependency | Acceptance criteria |
+|---|---|---|---|
+| 1 | W03.A Controlled sample onboarding and intake (former W24) | Existing W02/W03/W04/W09 API foundations, W11 rehearsal | Own-tenant consent, exact sample scope, expiry/revocation, controlled source acceptance, audit/rollback tests; no real upload or credentials |
+| 2 | W09.A Audit and operations (former W25) | W03.A and existing W20–W23 features | Sanitized tenant activity, job health and local recovery drill |
+| 3 | W09.B Evidence requests and responses (former W26) | W03.A and existing W20/W21 | Scoped structured synthetic customer request/reply, append-only status, no external messages |
+| 4 | W08.A Regression (former W27) | W09.A/B, existing W05–W08/W12 mock adapters/W19/W22 | Deterministic edge-case and connector tests; no external providers |
+| 5 | W10.A Release-candidate qualification (former W28) | All above | Full tests, isolated package, local abuse/restore checks, browser only if available; disclose blocked hosted gates |
+| 6 | W11.A Pilot handover (former W29) | W10.A | Demo workflow, verified evidence, go/no-go and remaining owner approvals; no live transfer/deployment |
+
+Do not introduce W13 or later parent work orders. Report the subtask under its parent. Finish safely achievable local work, then stop pending actual pilot/provider/hosting authorization.
+
+## Historical engineering checkpoint register
 | ID | Status | Evidence / gate |
 |---|---|---|
 | W01 source contracts & fixtures | LOCAL PASS | 16 datasets, all ten layers; 32 normalized source CSVs, 2 fictional tenants, 15 tests passing; private GitHub repo created with explicit owner approval; W01/W02 uploaded to main (verified 51 file blobs, remote commit 46441fb8cbca90758a8b7fbc4118a51ad02e363d). |
@@ -25,13 +59,3 @@
 | W22 recurring reconciliation jobs | LOCAL SCHEDULER PASS / LIVE BLOCKED | 7 new tests, 231 total; v12 immutable schedule/job/attempt journal, pinned source snapshot, one-time idempotency, Toronto occurrence date, bounded catch-up, dry-run rollback, atomic sample publication, stale source/date rejection, leases/backoff/cancel, backup/restore, opt-in persistent poll and v11 migration. Actual hosted workers, browser QA, real provider/customer authority and W10 gates remain pending. |
 
 | W23 API conformance | LOCAL CONTRACT PASS / LIVE BLOCKED | 6 new tests, 237 total; exact method/route registry, role and query enforcement, generated OpenAPI 3.1 metadata, drift/replay/response-envelope checks and packaged contract. Complex nested domain outputs are not exhaustively schematized; real API, browser and W10 gates remain pending. |
-
-## Next dependency-ordered local work (proposed engineering milestones; not production approval)
-| Order | Scope | Dependencies / exit evidence |
-|---|---|---|
-| W24 | Tenant onboarding and controlled source acceptance portal | W11/W15–W19/W23; only synthetic source requirements, consent/scope checklist, readiness status, no real credentials/uploads |
-| W25 | Audit/operations dashboard and health/recovery runbook | W20–W24; own-tenant scoped sanitized activity and job health, local recovery drill |
-| W26 | Customer evidence requests and structured responses | W20/W21/W24; tenant-isolated fixture request/reply, append-only evidence status, no external messages |
-| W27 | Reconciliation and connector edge-case regression | W05–W08/W12/W19/W22; broaden deterministic synthetic test coverage, no real data or provider actions |
-| W28 | Security/release-candidate qualification | W10/W13/W23–W27; isolated package, local abuse/restore tests, browser only if executable available, preserve unresolved hosted gates |
-| W29 | Final pilot handover and go/no-go decision package | W28; documented demo workflow for admin/customer, all completed/pending gates, sample acceptance checklist, no unapproved live transfer/deploy |
