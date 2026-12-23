@@ -37,17 +37,17 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
   }
  }
  for(const r of db.prepare('SELECT tenant_id,id,dataset,sha256,payload,fixture_only FROM source_uploads').all()){
-  const a=allowed.get(JSON.stringify([r.tenant_id,r.dataset]));const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]));if(!a||r.fixture_only!==1||!(r.sha256===a.sha||o&&r.id===o.upload_id&&r.sha256===o.sha)||digest(r.payload as Uint8Array)!==r.sha256)throw Error('Unapproved source in fixture storage');
+  const a=allowed.get(JSON.stringify([r.tenant_id,r.dataset]));const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]))?.find(o=>o.upload_id===r.id);if(!a||r.fixture_only!==1||!(r.sha256===a.sha||o&&r.id===o.upload_id&&r.sha256===o.sha)||digest(r.payload as Uint8Array)!==r.sha256)throw Error('Unapproved source in fixture storage');
  }
  for(const r of db.prepare('SELECT tenant_id,id,dataset,sha256 FROM source_files').all()){
-  const a=allowed.get(JSON.stringify([r.tenant_id,r.dataset]));const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]));if(!a||!(r.sha256===a.sha||o&&r.id===o.source_id&&r.sha256===o.sha))throw Error('Unapproved source file in fixture storage');
+  const a=allowed.get(JSON.stringify([r.tenant_id,r.dataset]));const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]))?.find(o=>o.source_id===r.id);if(!a||!(r.sha256===a.sha||o&&r.id===o.source_id&&r.sha256===o.sha))throw Error('Unapproved source file in fixture storage');
  }
  for(const r of db.prepare('SELECT r.tenant_id,r.dataset,r.row_key,r.revision,r.body,r.source_row,r.source_id,s.sha256,s.dataset AS source_dataset FROM canonical_rows r JOIN source_files s ON r.tenant_id=s.tenant_id AND r.source_id=s.id').all()){
   const a=allowed.get(JSON.stringify([r.tenant_id,r.dataset])),dataset=String(r.dataset) as Dataset;
-  const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]));if(!a||r.revision!==1||!(r.sha256===a.sha||o&&r.source_id===o.source_id&&r.sha256===o.sha)||r.source_dataset!==dataset)throw Error('Unapproved canonical evidence');
-  const expected=a.packet.datasets[dataset][Number(r.source_row)-2]; // W04 promoted CSV logical row numbers
+  const o=approvedOCR.get(JSON.stringify([r.tenant_id,r.dataset]))?.find(o=>o.source_id===r.source_id);if(!a||!(r.revision===1&&r.sha256===a.sha||o&&r.revision===o.revision&&r.sha256===o.sha)||r.source_dataset!==dataset)throw Error('Unapproved canonical evidence');
+  const expected=o&&r.sha256===o.sha?o.row:a.packet.datasets[dataset][Number(r.source_row)-2]; // W04 promoted CSV logical row numbers
   const row=JSON.parse(String(r.body)) as Row;
-  if(!expected||canonicalKey(dataset,row)!==r.row_key||Object.keys(SCHEMAS[dataset]).some(k=>row[k]!==expected[k]))throw Error('Canonical fixture differs from bundled source');
+  if(!expected||o&&r.source_row!==2||canonicalKey(dataset,row)!==r.row_key||Object.keys(SCHEMAS[dataset]).some(k=>row[k]!==expected[k]))throw Error('Canonical fixture differs from bundled source');
  }
 }
 export function openFixtureDatabase(dir:string){

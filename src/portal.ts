@@ -59,8 +59,8 @@ export function createPortal(preload=true,storageDir?:string){
   if(++w.count>max)throw new PortalError(429,'LOCAL_RATE_LIMIT');
  };
  const publication=(tenant:string)=>{
-  const r=db.prepare('SELECT as_of,procurement_id,operations_id,customs_finance_id,cost_audit_id FROM portal_publications WHERE tenant_id=? ORDER BY id DESC LIMIT 1').get(tenant);
-  return r?{as_of:String(r.as_of),ids:[r.procurement_id,r.operations_id,r.customs_finance_id,r.cost_audit_id].map(String)}:undefined;
+  const r=db.prepare('SELECT id,as_of,procurement_id,operations_id,customs_finance_id,cost_audit_id FROM portal_publications WHERE tenant_id=? ORDER BY id DESC LIMIT 1').get(tenant);
+  return r?{id:Number(r.id),as_of:String(r.as_of),ids:[r.procurement_id,r.operations_id,r.customs_finance_id,r.cost_audit_id].map(String)}:undefined;
  };
  const currentSession=(req:IncomingMessage)=>{
   const values=(req.headers.cookie??'').split(';').map(c=>c.trim()).filter(c=>c.startsWith('ic_demo='));
@@ -68,7 +68,7 @@ export function createPortal(preload=true,storageDir?:string){
   const s=sessions.get(raw);if(!s||s.expires<=Date.now()){if(s){service.revoke(s.token);sessions.delete(raw);limits.delete(raw);limits.delete(raw+':action')}return null;}
   const member=db.prepare('SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.user_id=? AND m.tenant_id=? AND m.enabled=1 AND u.enabled=1 AND t.fixture_only=1 AND m.role=?').get(s.persona.user,s.persona.tenant,'customer_admin');if(!member){service.revoke(s.token);sessions.delete(raw);limits.delete(raw);limits.delete(raw+':action');return null}return {key:raw,...s};
  };
- const rows=(tenant:string)=>db.prepare(`SELECT u.id,u.dataset,u.status,u.row_count,u.sha256,j.state AS job_state,m.mapping_version,m.batch_id FROM source_uploads u JOIN ingestion_jobs j ON j.tenant_id=u.tenant_id AND j.upload_id=u.id LEFT JOIN promotion_uploads m ON m.tenant_id=u.tenant_id AND m.upload_id=u.id WHERE u.tenant_id=? AND (u.filename=u.dataset||'.csv' OR (EXISTS(SELECT 1 FROM ocr_import_links o WHERE o.tenant_id=u.tenant_id AND o.upload_id=u.id) AND NOT EXISTS(SELECT 1 FROM source_uploads x WHERE x.tenant_id=u.tenant_id AND x.dataset=u.dataset AND x.filename=x.dataset||'.csv'))) ORDER BY u.dataset`).all(tenant);
+ const rows=(tenant:string)=>db.prepare(`SELECT u.id,u.dataset,u.status,u.row_count,u.sha256,j.state AS job_state,m.mapping_version,m.batch_id FROM source_uploads u JOIN ingestion_jobs j ON j.tenant_id=u.tenant_id AND j.upload_id=u.id LEFT JOIN promotion_uploads m ON m.tenant_id=u.tenant_id AND m.upload_id=u.id WHERE u.tenant_id=? AND u.id=(SELECT x.id FROM source_uploads x LEFT JOIN ocr_import_links l ON l.tenant_id=x.tenant_id AND l.upload_id=x.id LEFT JOIN ocr_documents d ON d.tenant_id=l.tenant_id AND d.dataset=l.dataset AND d.review_digest=l.review_digest WHERE x.tenant_id=u.tenant_id AND x.dataset=u.dataset AND (x.filename=x.dataset||'.csv' OR l.upload_id IS NOT NULL) ORDER BY CASE WHEN d.document_version=2 THEN 0 WHEN x.filename=x.dataset||'.csv' THEN 1 ELSE 2 END,x.id LIMIT 1) ORDER BY u.dataset`).all(tenant);
 
  function stage(s:Session){
   const {persona:p,token}=s,dir=new URL('../fixtures/'+p.fixture+'/',import.meta.url),manifest=JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'));
@@ -122,14 +122,18 @@ export function createPortal(preload=true,storageDir?:string){
   if(!validCell('date',asOf))throw new PortalError(400,'INVALID_AS_OF');
   const {persona:p,token}=s;
   return transaction(db,()=>{
-   const approved=ocr.approvedSet(p.tenant,p.user),previous=approved.filter(e=>e.imported);
-   if(previous.length){
-    if(previous.length!==3||new Set(previous.map(e=>e.imported!.batch_id)).size!==1)throw new PortalError(409,'OCR_INCOMPLETE_IMPORT');
-    const pub=publication(p.tenant);return {duplicate:true,batch_id:previous[0].imported!.batch_id,documents:3,report_as_of:pub?.as_of,source_mode:'existing_import'};
+   const approved=ocr.approvedSet(p.tenant,p.user),pending=approved.filter(e=>!e.imported),prior=publication(p.tenant);
+   if(!pending.length){
+    const latest=db.prepare('SELECT batch_id FROM ocr_import_publications WHERE tenant_id=? ORDER BY publication_id DESC,created_ms DESC,rowid DESC LIMIT 1').get(p.tenant);
+    const last=latest?.batch_id??approved[0].imported!.batch_id;
+    return {duplicate:true,batch_id:last,documents:3,report_as_of:prior?.as_of,source_mode:'existing_import'};
    }
    const baseline=rows(p.tenant),fresh=baseline.length===0;
    if(!fresh&&(baseline.length!==DATASETS.length||baseline.some(r=>!r.batch_id)))throw new PortalError(409,'FINISH_EXISTING_SAMPLE_WORKFLOW_FIRST');
-   const files:{dataset:Dataset,bytes:Buffer,mapping:MappingSpec}[]=approved.map(e=>({dataset:e.dataset,bytes:e.approval.derived,mapping:e.approval.approval.mapping}));
+   const links=db.prepare('SELECT dataset FROM ocr_import_links WHERE tenant_id=?').all(p.tenant);
+   if(links.length&&new Set(links.map(l=>l.dataset)).size!==3)throw new PortalError(409,'OCR_INCOMPLETE_IMPORT');
+   if(links.length&&pending.some(e=>e.version!==2))throw new PortalError(409,'OCR_INCOMPLETE_IMPORT');
+   const files:{dataset:Dataset,bytes:Buffer,mapping:MappingSpec}[]=pending.map(e=>({dataset:e.dataset,bytes:e.approval.derived,mapping:e.approval.approval.mapping}));
    if(fresh){
     const dir=new URL('../fixtures/'+p.fixture+'/',import.meta.url),manifest=JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8'));
     for(const dataset of DATASETS.filter(d=>!(OCR_DATASETS as readonly string[]).includes(d))){
@@ -140,7 +144,7 @@ export function createPortal(preload=true,storageDir?:string){
    }
    const items:Selection[]=[];const uploads=new Map<string,string>();
    for(const f of files){
-    const scan=approved.find(e=>e.dataset===f.dataset),filename=f.dataset+(scan?'-reviewed-scan':'')+'.csv';
+    const scan=pending.find(e=>e.dataset===f.dataset),filename=f.dataset+(scan?'-reviewed-scan-v'+scan.version:'')+'.csv';
     const up=requireReply(service.upload(token,p.tenant,{dataset:f.dataset,filename,mime:'text/csv',fixture_only:true,bytes:f.bytes}),[202]);
     const upload_id=String(up.upload_id);
     if(runForUpload(db,p.tenant,upload_id)!=='succeeded')throw new PortalError(422,'OCR_STAGING_FAILED');
@@ -153,13 +157,19 @@ export function createPortal(preload=true,storageDir?:string){
     items.push({upload_id,mapping_id:f.mapping.mapping_id,version,preview_hash:String(preview.preview_hash)});uploads.set(f.dataset,upload_id);
    }
    const promotion=requireReply(service.promoteBatch(token,p.tenant,items),[201]),batch=String(promotion.batch_id);
-   if(!fresh&&(promotion.inserted!==0||promotion.revised!==0||promotion.unchanged!==3))throw new PortalError(422,'OCR_EXISTING_EVIDENCE_CHANGED');
-   for(const e of approved){
-    db.prepare('INSERT INTO ocr_import_links VALUES(?,?,?,?,?,?,?,?)').run(p.tenant,e.dataset,e.review_digest,e.approval.approval_digest,uploads.get(e.dataset)!,batch,p.user,Date.now());
+   for(const e of pending){
+    const upload=uploads.get(e.dataset)!;
+    const pr=db.prepare('SELECT disposition,revision FROM promotion_rows WHERE tenant_id=? AND upload_id=?').all(p.tenant,upload);
+    const disposition=fresh?'inserted':e.version===1?'unchanged':e.dataset==='customs'?'inserted':'revised';
+    if(pr.length!==1||pr[0].disposition!==disposition||pr[0].revision!==(disposition==='revised'?2:1))throw new PortalError(422,'OCR_UNEXPECTED_REVISION_DISPOSITION');
+    db.prepare('INSERT INTO ocr_import_links VALUES(?,?,?,?,?,?,?,?)').run(p.tenant,e.dataset,e.review_digest,e.approval.approval_digest,upload,batch,p.user,Date.now());
     db.prepare("INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,'allowed')").run(p.tenant,p.user,'fixture_ocr_imported',e.approval.approval_digest);
    }
-   const report=reconcile(s,asOf);
-   return {...promotion,documents:3,source_mode:fresh?'ocr_first':'supplemental_evidence',report_as_of:report.as_of,candidate_count:report.candidate_count,run_ids:report.run_ids};
+   const report=reconcile(s,asOf),published=publication(p.tenant);
+   if(!published)throw new PortalError(422,'OCR_PUBLICATION_MISSING');
+   db.prepare('INSERT INTO ocr_import_publications VALUES(?,?,?,?,?,?)').run(p.tenant,batch,prior?.id??null,published.id,p.user,Date.now());
+   return {...promotion,documents:pending.length,source_mode:fresh?'ocr_first':pending.some(e=>e.version===2)?'amended_evidence':'supplemental_evidence',report_as_of:report.as_of,candidate_count:report.candidate_count,run_ids:report.run_ids,publication_id:published.id,prior_publication_id:prior?.id??null};
+
   });
  }
  if(preload)for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']]){
@@ -170,8 +180,8 @@ export function createPortal(preload=true,storageDir?:string){
   const reviewRows=pub?db.prepare('SELECT r.run_id,r.issue_id,r.state,r.created_ms FROM finding_reviews r WHERE r.tenant_id=? AND r.id=(SELECT max(x.id) FROM finding_reviews x WHERE x.tenant_id=r.tenant_id AND x.run_id=r.run_id AND x.issue_id=r.issue_id) ORDER BY r.id').all(p.tenant).filter(r=>pub.ids.includes(String(r.run_id))):[];
   return {mode:p.mode,tenant_name:p.name,fixture:p.fixture,fixture_only:true,as_of:pub?.as_of??DEMO_DATE,reports,reviews:reviewRows,progress:{expected:DATASETS.length,staged:sources.filter(r=>r.job_state==='succeeded').length,promoted:sources.filter(r=>r.batch_id).length,reported:reports.length===4},layers:LAYERS,...(p.mode==='admin'?{sources}: {})};
  }
- function finding(s:Session,runId:string,issueId:string){
-  const pub=publication(s.persona.tenant);if(!pub?.ids.includes(runId))throw new PortalError(404,'NOT_FOUND');
+ function finding(s:Session,runId:string,issueId:string,history=false){
+  const pub=publication(s.persona.tenant);if(!pub?.ids.includes(runId)&&!(history&&db.prepare('SELECT 1 FROM portal_publications WHERE tenant_id=? AND (procurement_id=? OR operations_id=? OR customs_finance_id=? OR cost_audit_id=?)').get(s.persona.tenant,runId,runId,runId,runId)))throw new PortalError(404,'NOT_FOUND');
   const row=db.prepare('SELECT finding_json FROM reconciliation_findings WHERE tenant_id=? AND run_id=? AND issue_id=?').get(s.persona.tenant,runId,issueId);if(!row)throw new PortalError(404,'NOT_FOUND');return JSON.parse(String(row.finding_json)) as Finding;
  }
  if(storageDir)validateFixtureStorage(db,false);
@@ -197,8 +207,27 @@ export function createPortal(preload=true,storageDir?:string){
    const active=()=>{if(currentSession(req)?.key!==s.key)throw new PortalError(401,'SIGN_IN_TO_FIXTURE')};
    if(method==='GET'&&path==='/api/dashboard'){send(res,200,dashboard(s));return;}
    if(method==='POST'&&path==='/api/logout'){const b=await body(req);if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
+   if(method==='GET'&&path==='/api/publications'){
+    const publications=db.prepare(`SELECT p.id,p.as_of,p.created_ms,(SELECT sum(finding_count) FROM reconciliation_runs r WHERE r.tenant_id=p.tenant_id AND r.id IN(p.procurement_id,p.operations_id,p.customs_finance_id,p.cost_audit_id)) AS candidate_count FROM portal_publications p WHERE p.tenant_id=? ORDER BY p.id DESC LIMIT 50`).all(s.persona.tenant);
+    const result=publications.map((p,i)=>({...p,current:i===0}));
+    send(res,200,{publications:result});return;
+   }
+   if(method==='GET'&&path==='/api/publication'){
+    const id=url.searchParams.get('id');if([...url.searchParams.keys()].length!==1||!id||!/^\d{1,12}$/.test(id))throw new PortalError(400,'INVALID_PUBLICATION_ID');
+    const p=db.prepare('SELECT * FROM portal_publications WHERE tenant_id=? AND id=?').get(s.persona.tenant,Number(id));if(!p)throw new PortalError(404,'NOT_FOUND');
+    const reports=[p.procurement_id,p.operations_id,p.customs_finance_id,p.cost_audit_id].map(id=>requireReply(service.getReconciliationRun(s.token,s.persona.tenant,String(id)),[200]));
+    send(res,200,{id:p.id,as_of:p.as_of,current:p.id===publication(s.persona.tenant)?.id,reports});return;
+   }
    if(method==='GET'&&path==='/api/ocr/queue'){send(res,200,ocr.queue(s.persona.tenant));return;}
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(method==='GET'&&path==='/api/ocr/history'){
+    const dataset=url.searchParams.get('dataset');if([...url.searchParams.keys()].length!==1||!dataset)throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,ocr.history(s.persona.tenant,s.persona.user,dataset));return;
+   }
+   if(method==='POST'&&path==='/api/ocr/replace'){
+    throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['dataset','digest','reason']))throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,ocr.replace(s.persona.tenant,s.persona.user,b.dataset,b.digest,b.reason));return;
+   }
    if(method==='GET'&&['/api/ocr/document','/api/ocr/image'].includes(path)){
     const keys=[...url.searchParams.keys()];if(keys.length!==2||!keys.includes('dataset')||!keys.includes('digest'))throw new PortalError(400,'UNEXPECTED_FIELDS');
     const args=[s.persona.tenant,s.persona.user,url.searchParams.get('dataset'),url.searchParams.get('digest')] as const;
@@ -218,7 +247,7 @@ export function createPortal(preload=true,storageDir?:string){
    if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,promote(s));return;}
    if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,reconcile(s,b.as_of));return;}
    if(method==='GET'&&path==='/api/evidence'){
-    const f=finding(s,url.searchParams.get('run_id')??'',url.searchParams.get('issue_id')??'');
+    const f=finding(s,url.searchParams.get('run_id')??'',url.searchParams.get('issue_id')??'',true);
     const rows=f.evidence.map(e=>{const r=db.prepare('SELECT r.body,s.sha256 FROM canonical_rows r JOIN source_files s ON s.tenant_id=r.tenant_id AND s.id=r.source_id WHERE r.tenant_id=? AND r.dataset=? AND r.row_key=? AND r.revision=? AND r.source_id=? AND r.source_row=?').get(s.persona.tenant,e.dataset,e.row_key,e.revision,e.source_id,e.source_row);if(!r||r.sha256!==e.source_sha256)throw new PortalError(422,'EVIDENCE_UNAVAILABLE');const lineage=db.prepare(`SELECT l.dataset,l.review_digest,l.approval_digest,l.upload_id,l.batch_id,pr.disposition,
      json_extract(d.receipt_json,'$.original_sha') AS original_sha,json_extract(d.receipt_json,'$.image_sha') AS image_sha,
      json_extract(v.approval_json,'$.derived_sha') AS derived_sha

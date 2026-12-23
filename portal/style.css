@@ -30,3 +30,7 @@ a:focus-visible,[tabindex]:focus-visible{outline:3px solid #1c8c88;outline-offse
 .ocr-fields hr{border:0;border-top:1px solid #dce4eb;margin:20px 0}
 @media(max-width:900px){.ocr-split{grid-template-columns:1fr}.ocr-source{position:static}}
 .ocr-import-actions{margin:16px 0 4px}
+.ocr-history{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.ocr-history h3{width:100%;margin:0}
+.ocr-history-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
+#ocr-amend-reason{display:block;width:100%;max-width:480px;padding:9px;border:1px solid var(--line);border-radius:6px;margin:8px 0}

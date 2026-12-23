@@ -38,17 +38,29 @@ function worker(dataset:Dataset,format:Format,op:'generate'|'extract'|'preview',
  if(p.error)fail('OCR_WORKER_UNAVAILABLE');let j;try{j=JSON.parse(p.stdout)}catch{fail('OCR_WORKER_FAILED')}
  if(p.status!==0||j.ok!==true)fail(typeof j.code==='string'&&/^[A-Z][A-Z_0-9]{2,79}$/.test(j.code)?j.code:'OCR_PARSER_REJECTED');return j;
 }
-function valuesForFixture(name:Fixture,dataset:Dataset){
+function valuesForFixture(name:Fixture,dataset:Dataset,version=1){
  local();if(!['exception','clean'].includes(name)||!supported(dataset))fail('UNKNOWN_SCAN_FIXTURE');
  const tenant=name==='exception'?'TENANT-DEMO-A':'TENANT-DEMO-B',dir=new URL('../fixtures/'+name+'/',import.meta.url),manifest=JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8')),bytes=readFileSync(new URL(dataset+'.csv',dir)),m=manifest.files.find(f=>f.dataset===dataset);
  if(manifest.fixture_only!==true||manifest.tenant_id!==tenant||!m||m.sha256!==hash(bytes))fail('FIXTURE_HASH_MISMATCH');
  const p=parseCsv(bytes),fields=Object.keys(SCHEMAS[dataset]);
  if(JSON.stringify(p.headers)!==JSON.stringify(fields)||p.rows.length!==1)fail('FIXTURE_TEMPLATE');
- const values=p.rows[0].map((v,i)=>{if(!fields[i].endsWith('_minor'))return v;if(!/^\d+$/.test(v))fail('FIXTURE_MONEY');const n=BigInt(v);return (n/100n).toString()+'.'+(n%100n).toString().padStart(2,'0')});
+ if(version!==1&&version!==2)fail('UNKNOWN_SCAN_VERSION');
+ // Fixed W19 amendments: same invoice / receipt identity, new declaration business version.
+ const changed:Record<Dataset,Record<string,string>>=name==='exception'?{
+  invoices:{invoiced_qty:'980',line_minor:'1960000'},
+  receipts:{received_qty:'980',damaged_qty:'15',accepted_qty:'965',signed_pod:'present'},
+  customs:{cad_version:'2',origin_evidence:'present'}
+ }:{
+  invoices:{invoiced_qty:'505',line_minor:'1515000'},
+  receipts:{received_qty:'499',damaged_qty:'1',accepted_qty:'498',signed_pod:'missing'},
+  customs:{cad_version:'2',origin_evidence:'missing'}
+ };
+ const cells=p.rows[0].map((v,i)=>version===2?(changed[dataset][fields[i]]??v):v);
+ const values=cells.map((v,i)=>{if(!fields[i].endsWith('_minor'))return v;if(!/^\d+$/.test(v))fail('FIXTURE_MONEY');const n=BigInt(v);return (n/100n).toString()+'.'+(n%100n).toString().padStart(2,'0')});
  return {tenant,fields,values};
 }
-export function makeFixtureScan(name:Fixture,dataset:Dataset,blankField?:string):Source{
- const f=valuesForFixture(name,dataset),format=formatFor(dataset);
+export function makeFixtureScan(name:Fixture,dataset:Dataset,blankField?:string,version=1):Source{
+ const f=valuesForFixture(name,dataset,version),format=formatFor(dataset);
  if(blankField!==undefined){const i=f.fields.indexOf(blankField);if(i<0)fail('UNKNOWN_DEFECT_FIELD');f.values[i]=''}
  const response=worker(dataset,format,'generate',{values:f.values});
  return {fixture_only:true,tenant:f.tenant as Tenant,dataset,format,bytes:Buffer.from(response.base64,'base64')};
@@ -126,15 +138,18 @@ export function approveScan(p:ScanPreview,reviewDigest:string,tenant:Tenant,revi
 }
 // QA DRIVER ONLY. Uses the independent known fixture values to mimic a visual review.
 // Never use this method with customer docs or substitute it for a real reviewer.
-export function fixtureReviewerDecisions(name:Fixture,p:ScanPreview):ReviewDecision[]{
- const f=valuesForFixture(name,p.source.dataset);if(f.tenant!==p.source.tenant)fail('FIXTURE_REVIEW_TENANT');
+export function fixtureReviewerDecisions(name:Fixture,p:ScanPreview,version=1):ReviewDecision[]{
+ const f=valuesForFixture(name,p.source.dataset,version);if(f.tenant!==p.source.tenant)fail('FIXTURE_REVIEW_TENANT');
  return p.receipt.fields.map((field,i)=>({field:field.field,value:f.values[i],verified_against_image:true,reason:field.state==='low_confidence'||field.text!==f.values[i]?'Synthetic fixture oracle comparison; actual human verification not performed.':''}));
 }
 
 // W18 fixture-only admission check. It does not fill or confirm reviewer fields.
 // Real customer values and genuinely revised business records remain disabled.
-export function assertFixtureApproval(p:ScanPreview,a:ReturnType<typeof approveScan>){
+export function assertFixtureApproval(p:ScanPreview,a:ReturnType<typeof approveScan>,version=1){
  const name=p.source.tenant==='TENANT-DEMO-A'?'exception':'clean';
- const f=valuesForFixture(name,p.source.dataset);
+ const f=valuesForFixture(name,p.source.dataset,version);
  if(a.approval.tenant!==f.tenant||a.approval.review_digest!==p.review_digest||a.approval.decisions.length!==f.fields.length||a.approval.decisions.some((d,i)=>d.field!==f.fields[i]||d.value!==f.values[i]))fail('OCR_APPROVAL_NOT_BUNDLED_FIXTURE');
 }
+
+// Validate canonical evidence against the exact allowlisted fixture version, never arbitrary user data.
+export function fixtureVersionRow(name:Fixture,dataset:Dataset,version=1):Row{const f=valuesForFixture(name,dataset,version);return convert(dataset,f.fields.map((field,i)=>({field,value:f.values[i],verified_against_image:true,reason:""})))}

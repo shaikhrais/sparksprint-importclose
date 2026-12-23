@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (210 tests after W18)
+- tests: local Node built-in test suite (213 tests after W19)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -56,3 +56,5 @@ W16 uses local Tesseract 5.5.0 with the English model, Pillow, pypdf and ReportL
 W17 adds an admin scan verification dashboard with actual normalized source raster, OCR word highlighting, manual confirmation and correction reasons; customers see only their own review status. W17 approved a derivative without automatic canonical import. W18 adds durable review and explicit transactional intake. Browser visual QA is pending. See docs/W17-OCR-REVIEW.md.
 
 W18 adds a local durable, append-only review journal and atomic approved-set intake. Use `npm run portal -- --empty --persistent` in a fresh private fixture store, review all three scans, then **Import verified set & reconcile**. Three actual scan derivatives plus 13 standard fixture sources create the full ten-layer report; preloaded tenants link OCR evidence without duplicate canonical records. Approved reviews, original images, mapping/promotions and publication survive local restart and tested backup/restore. No real customer data, genuine revisions, automatic external imports or hosted deployment. See docs/W18-OCR-INTAKE.md.
+
+W19 adds one controlled revised scan version per sample dataset and tenant. The prior image, review and import remain immutable; a new version requires new field confirmations and reasons. Import only pending approved versions and publish the new ten-layer report atomically. Invoice/receipt corrections append canonical revisions; customs amendments preserve distinct declaration version keys. Customers and admins can view their own read-only report history. No arbitrary replacements or live sources. See docs/W19-OCR-VERSIONS.md.

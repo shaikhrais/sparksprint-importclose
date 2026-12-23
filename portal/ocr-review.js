@@ -3,13 +3,13 @@
 function ocrReviewView(mode){
  const names={invoices:'Commercial invoice',receipts:'Warehouse receipt',customs:'Customs accounting document'};
  const states={waiting_to_extract:'Waiting for OCR',awaiting_review:'Verification required',verified_sample:'Verified · ready for sample import',imported_sample:'Imported · reconciled',needs_replacement:'Replacement requested'};
- const root=el('div',undefined,'ocr-review'),queue=el('div',undefined,'ocr-queue'),actions=el('div',undefined,'ocr-import-actions'),detail=el('div'),message=el('p','Loading document queue…','muted');
- message.setAttribute('role','status');root.append(panel('Document verification',el('p',mode==='admin'?'Check the actual sample scan against extracted text. Verify all three documents, then import the approved sample set and reconcile all ten service layers.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,actions,message),detail);
+ const root=el('div',undefined,'ocr-review'),queue=el('div',undefined,'ocr-queue'),actions=el('div',undefined,'ocr-import-actions'),detail=el('div'),reportHistory=el('div'),message=el('p','Loading document queue…','muted');
+ message.setAttribute('role','status');root.append(panel('Document verification',el('p',mode==='admin'?'Check the actual sample scan against extracted text. Verify all three documents, then import the approved sample set and reconcile all ten service layers.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,actions,message),detail,reportHistory);
  let selected=null;
  async function loadQueue(){
   try{const r=await api('/api/ocr/queue');if(!root.isConnected)return;queue.replaceChildren();
    for(const d of r.documents){
-    const item=add(el('article',undefined,'ocr-queue-item'),el('strong',names[d.dataset]),badge(states[d.status],['verified_sample','imported_sample'].includes(d.status)?'good':d.status==='needs_replacement'?'high':'warn'));
+    const item=add(el('article',undefined,'ocr-queue-item'),el('strong',names[d.dataset]+(d.document_version===2?' · v2':'')),badge(states[d.status],['verified_sample','imported_sample'].includes(d.status)?'good':d.status==='needs_replacement'?'high':'warn'));
     if(mode==='admin'){
      const open=button(d.status==='waiting_to_extract'?'Extract sample scan':'Open scan',()=>task(async()=>{
       message.textContent='Preparing sample evidence…';const doc=await api('/api/ocr/prepare','POST',{dataset:d.dataset});if(!root.isConnected)return;selected=doc.dataset;renderDocument(doc);await loadQueue();
@@ -18,23 +18,54 @@ function ocrReviewView(mode){
    }
    actions.replaceChildren();
    if(mode==='admin'){
-    const allVerified=r.documents.every(d=>d.status==='verified_sample'),allImported=r.documents.every(d=>d.status==='imported_sample');
+    const allVerified=r.documents.every(d=>['verified_sample','imported_sample'].includes(d.status)),allImported=r.documents.every(d=>d.status==='imported_sample');
     if(allImported)actions.append(el('p','All three approved documents are linked to a completed sample reconciliation.','muted'));
     else{
      const run=button('Import verified set & reconcile',()=>task(async()=>{
       if(!allVerified)return;message.textContent='Importing approved sample set and running reconciliation…';
       const result=await api('/api/ocr/import','POST',{as_of:data.as_of});
-      if(!root.isConnected)return;await refresh();status(result.duplicate?'Existing verified import reused.':'Three reviewed documents imported. All ten service layers reconciled; '+result.candidate_count+' sample review candidates.');
+      if(!root.isConnected)return;await refresh();status(result.duplicate?'Existing verified import reused.':result.documents+' reviewed document(s) imported. All ten service layers reconciled; '+result.candidate_count+' sample review candidates.');
      }),'primary');run.dataset.action='true';run.dataset.disabled=String(!allVerified);run.disabled=busy||!allVerified;
-     actions.append(run,el('p','All three documents must be verified. The import and report publication succeed together or roll back together.','muted'));
+     actions.append(run,el('p','Every current document must be verified or already imported. Only new approved versions are imported; the report is published atomically.','muted'));
     }
    }
-   message.textContent='Review status is saved in the local database. Persistent mode retains it after restart.';
+   message.textContent='Review status is saved in the local database. Persistent mode retains it after restart.';await loadPublications();
   }catch(e){if(!root.isConnected)return;if(e.status===401){resetWorkspace();status('Workspace session expired.');$('persona').focus()}else message.textContent='Queue unavailable: '+e.message}
  }
- function renderDocument(doc){
-  detail.replaceChildren();const r=doc.receipt,locked=doc.status!=='awaiting_review',fields=r.fields;
-  const title=panel(names[doc.dataset],badge(states[doc.status],['verified_sample','imported_sample'].includes(doc.status)?'good':doc.status==='needs_replacement'?'high':'warn'),el('p',r.format.toUpperCase()+' · page 1 · '+r.engine+' · confidence threshold '+r.threshold+'%'));
+ async function loadPublications(){
+  try{
+   const result=await api('/api/publications');if(!root.isConnected)return;const section=panel('Reconciliation report history'),snapshot=el('div');
+   if(!result.publications.length)section.append(el('p','No reconciliation has been published yet.','muted'));
+   for(const p of result.publications){
+    const row=add(el('div',undefined,'ocr-history-row'),add(el('div'),el('strong','Report '+p.id+' · '+p.as_of),el('p',p.candidate_count+' review candidates · '+(p.current?'Current':'Historical'),'muted')));
+    row.append(button('View report '+p.id,()=>task(async()=>{
+     const d=await api('/api/publication?id='+encodeURIComponent(p.id));if(!section.isConnected)return;
+     const cost=d.reports.find(r=>r.rule_group==='cost_audit')?.outputs?.landed_costs?.[0];const findings=d.reports.flatMap(r=>r.findings);
+     snapshot.replaceChildren(el('h3','Report '+d.id+' · '+d.as_of),el('p',d.current?'Current snapshot':'Historical snapshot · read only'),el('p',findings.length+' review candidates'),...(cost?[el('p','Accepted units: '+cost.accepted_qty+' · Recorded total: '+(cost.total_minor===null?'Unavailable':money(cost.total_minor,cost.currency))+' · '+phrase(cost.state))]:[]),...findings.map(f=>el('p',f.rule_code+' · '+f.title,'muted')));
+    })));section.append(row);
+   }
+   section.append(snapshot);reportHistory.replaceChildren(section);
+  }catch(e){if(root.isConnected)reportHistory.replaceChildren(el('p','Report history unavailable: '+e.message,'muted'))}
+ }
+ async function loadVersions(doc,title){
+  try{const h=await api('/api/ocr/history?dataset='+encodeURIComponent(doc.dataset));if(!title.isConnected)return;
+   if(h.documents.length>1){const versions=el('div',undefined,'ocr-history');versions.append(el('h3','Document versions'));
+    for(const d of h.documents){const b=button('Version '+d.document_version+' · '+states[d.status],()=>task(async()=>{const prior=await api('/api/ocr/document?dataset='+encodeURIComponent(doc.dataset)+'&digest='+encodeURIComponent(d.review_digest));if(title.isConnected)renderDocument(prior,d.document_version!==h.documents[0].document_version)}));b.dataset.action='true';b.disabled=busy;versions.append(b)}
+    title.append(versions);
+   }
+  }catch(e){if(title.isConnected)title.append(el('p','Version history unavailable.','muted'))}
+ }
+ function renderDocument(doc,historical=false){
+  detail.replaceChildren();const r=doc.receipt,locked=historical||doc.status!=='awaiting_review',fields=r.fields;
+  const title=panel(names[doc.dataset]+' · version '+doc.document_version,badge(states[doc.status],['verified_sample','imported_sample'].includes(doc.status)?'good':doc.status==='needs_replacement'?'high':'warn'),el('p',r.format.toUpperCase()+' · page 1 · '+r.engine+' · confidence threshold '+r.threshold+'%'));
+  if(historical)title.append(el('p','Historical document · read-only evidence','muted'));
+  if(doc.parent_digest)title.append(el('p','Amendment reason: '+doc.replacement_reason),el('p','Supersedes review SHA-256: '+doc.parent_digest,'ocr-hash'));
+  const amendReason=el('input');amendReason.id='ocr-amend-reason';amendReason.maxLength=250;amendReason.value=doc.return_reason??'';const amendLabel=el('label','Amendment / replacement reason');amendLabel.htmlFor=amendReason.id;
+  const amend=button('Generate revised sample',()=>{if(amendReason.value.trim().length<8)return;task(async()=>{
+   const updated=await api('/api/ocr/replace','POST',{dataset:doc.dataset,digest:doc.review_digest,reason:amendReason.value});if(!title.isConnected)return;renderDocument(updated);await loadQueue();status('Version 2 created. Verify the new scan; prior evidence and published report remain unchanged.');
+  })},'primary');amend.dataset.action='true';
+  const updateAmend=()=>{amend.dataset.disabled=String(amendReason.value.trim().length<8);amend.disabled=busy||amendReason.value.trim().length<8};amendReason.addEventListener('input',updateAmend);
+  if(!historical&&doc.document_version===1&&['verified_sample','imported_sample','needs_replacement'].includes(doc.status)){title.append(amendLabel,amendReason,amend,el('p','Uses one built-in revised sample, not a customer upload.','muted'));updateAmend()}
   const source=el('section',undefined,'panel ocr-source'),canvas=el('canvas');canvas.width=r.width;canvas.height=r.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Original sample scan with selected field highlighted');canvas.textContent='Scan preview requires canvas support.';
   const sourceStatus=el('p','Loading verified scan image…','muted');sourceStatus.setAttribute('role','status');source.append(el('h2','Original scan'),sourceStatus,canvas,el('p','Amber = low confidence; red = missing evidence; blue = selected field.','muted'),el('p','Original SHA-256: '+r.original_sha,'ocr-hash'),el('p','Normalized image SHA-256: '+r.image_sha,'ocr-hash'));
   const review=el('section',undefined,'panel ocr-fields');review.append(el('h2','Extracted fields'));
@@ -82,8 +113,8 @@ function ocrReviewView(mode){
   if(!locked)review.append(el('p','Low-confidence fields and changed values require a reason of at least 8 characters. Confirm each field manually.','muted'),submit,el('hr'),reasonLabel,reason,returnBtn);
   if(doc.status==='verified_sample'||doc.status==='imported_sample')review.append(el('p',(doc.imported?'Reviewed derivative imported and linked to reconciliation. ':'Reviewed values are ready for the approved-set import. ')+doc.correction_count+' corrections recorded.'),el('p','Approval SHA-256: '+doc.approval_digest,'ocr-hash'),el('p','Sample reviewer: '+doc.actor,'muted'));
   if(doc.imported)review.append(el('p','Import batch: '+doc.imported.batch_id,'ocr-hash'));
-  if(doc.status==='needs_replacement')review.append(el('p','Replacement requested: '+doc.return_reason),el('p','No replacement upload is enabled in this rehearsal.','muted'));
-  detail.append(title,add(el('div',undefined,'ocr-split'),source,review));update();
+  if(doc.status==='needs_replacement')review.append(el('p','Replacement requested: '+doc.return_reason),el('p','Only the built-in version 2 replacement is available. No arbitrary uploads.','muted'));
+  detail.append(title,add(el('div',undefined,'ocr-split'),source,review));update();loadVersions(doc,title);
   if(models[0])models[0].section.classList.add('ocr-selected');
   image.onload=()=>{if(!canvas.isConnected)return;if(!ctx||image.naturalWidth!==r.width||image.naturalHeight!==r.height){sourceStatus.textContent='Image size mismatch. Approval disabled.';return}imageReady=true;sourceStatus.textContent='Digest-verified normalized source image';draw();update()};
   image.onerror=()=>{if(canvas.isConnected){sourceStatus.textContent='Scan unavailable. Approval disabled.';imageReady=false;update()}};

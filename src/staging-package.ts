@@ -10,14 +10,14 @@ const MANIFEST='staging-manifest.json';
 const FILES=Object.freeze([
  'AGENTS.md','README.md','package.json','requirements-fixture.txt','src/document-worker.py','src/ocr-worker.py',
  'portal/index.html','portal/app.js','portal/ocr-review.js','portal/style.css','portal/made-in-canada.webp',
- ...['0001_foundation','0002_ingestion','0003_mapping','0004_reconciliation','0005_cost_audit','0006_portal_reviews','0007_portal_publication','0008_ocr_intake'].map(x=>'migrations/'+x+'.sql'),
+ ...['0001_foundation','0002_ingestion','0003_mapping','0004_reconciliation','0005_cost_audit','0006_portal_reviews','0007_portal_publication','0008_ocr_intake','0009_ocr_versions'].map(x=>'migrations/'+x+'.sql'),
  ...['check','connector-rehearsal','connectors','contract','csv','document-import','document-rehearsal','fixture-storage','generate','identity','ingestion','mapping','ocr-import','ocr-rehearsal','ocr-review','pilot-rehearsal','pilot','portal','reconciliation','store','staging-package','transaction','rules/cost-audit','rules/customs-finance','rules/operations','rules/procurement'].map(x=>'src/'+x+'.ts'),
  ...['connector-rehearsal','document-rehearsal','fixture-backup','identity-rehearsal','ocr-rehearsal','pilot-rehearsal','portal-browser','production-gate','staging-rehearsal'].map(x=>'qa/'+x+'.mjs'),
  'qa/production-gates.json',
- ...['connectors','contract','cost-audit','customs-finance','document-import','foundation','identity','ingestion','mapping','ocr-import','ocr-review','ocr-intake','operations','pilot','portal','procurement','readiness','staging'].map(x=>'tests/'+x+'.test.ts'),
+ ...['connectors','contract','cost-audit','customs-finance','document-import','foundation','identity','ingestion','mapping','ocr-import','ocr-review','ocr-intake','ocr-versions','operations','pilot','portal','procurement','readiness','staging'].map(x=>'tests/'+x+'.test.ts'),
  'fixtures/expected.json',
  ...['clean','exception'].flatMap(n=>['manifest.json','packet.json',...Object.keys(SCHEMAS).map(d=>d+'.csv')].map(f=>'fixtures/'+n+'/'+f)),
- ...['SOURCE-CONTRACT','WORK-ORDERS','W02-FOUNDATION','W03-INGESTION','W04-MAPPING','W05-PROCUREMENT','W06-OPERATIONS','W07-CUSTOMS-FINANCE','W08-COST-AUDIT','W09-PORTAL','W10-READINESS','W11-PILOT','W12-INTEGRATIONS','W13-STAGING','W14-IDENTITY','W15-DOCUMENT-IMPORT','W16-OCR','W17-OCR-REVIEW','W18-OCR-INTAKE'].map(x=>'docs/'+x+'.md')
+ ...['SOURCE-CONTRACT','WORK-ORDERS','W02-FOUNDATION','W03-INGESTION','W04-MAPPING','W05-PROCUREMENT','W06-OPERATIONS','W07-CUSTOMS-FINANCE','W08-COST-AUDIT','W09-PORTAL','W10-READINESS','W11-PILOT','W12-INTEGRATIONS','W13-STAGING','W14-IDENTITY','W15-DOCUMENT-IMPORT','W16-OCR','W17-OCR-REVIEW','W18-OCR-INTAKE','W19-OCR-VERSIONS'].map(x=>'docs/'+x+'.md')
 ].sort());
 const allowed=new Set([...FILES,MANIFEST]);
 const dirs=new Set<string>();for(const file of FILES){let p=dirname(file);while(p!=='.'){dirs.add(p);p=dirname(p)}}

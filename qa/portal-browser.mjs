@@ -80,6 +80,25 @@ try{
  await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();
  await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
  assert.equal(await desktop.getByText('Imported · reconciled',{exact:true}).count(),3);await snapshot(desktop,'admin-ocr-imported.png');
+ // W19: generate a single controlled amended invoice and verify all new fields.
+ await desktop.getByRole('button',{name:'Open Commercial invoice',exact:true}).click();
+ await desktop.getByRole('button',{name:'Generate revised sample',exact:true}).waitFor();
+ await desktop.getByLabel('Amendment / replacement reason').fill('Controlled browser QA invoice amendment');
+ await desktop.getByRole('button',{name:'Generate revised sample',exact:true}).click();
+ await desktop.getByRole('heading',{name:'Commercial invoice · version 2',exact:true}).waitFor();
+ await desktop.getByText('Digest-verified normalized source image',{exact:true}).waitFor();
+ for(const d of fixtureReviewerDecisions('exception',prepareScan(makeFixtureScan('exception','invoices',undefined,2)),2)){
+  await desktop.locator('#ocr-'+d.field).fill(d.value);
+  await desktop.locator('#ocr-'+d.field+'-reason').fill(d.reason);
+  await desktop.locator('#ocr-'+d.field+'-checked').check();
+ }
+ await desktop.getByRole('button',{name:'Approve verified sample'}).click();
+ await desktop.getByText('Sample reviewer: PORTAL_ADMIN_A',{exact:true}).waitFor();
+ await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
+ await desktop.getByRole('button',{name:'Import verified set & reconcile'}).click();
+ await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();
+ await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);
+ await desktop.getByRole('button',{name:'View report',exact:false}).first().waitFor();assert.equal(await desktop.getByRole('button',{name:'View report',exact:false}).count(),2);await snapshot(desktop,'admin-ocr-revised.png');
  await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
  await desktop.getByRole('button',{name:'Document verification',exact:true}).click();await desktop.getByText('Imported · reconciled',{exact:true}).first().waitFor();assert.equal(await desktop.locator('canvas').count(),0);assert.equal(await desktop.locator('.ocr-check').count(),0);
  await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();assert.equal(await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).count(),0);
@@ -96,5 +115,5 @@ try{
   }finally{await mobile.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review and atomic intake, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
 }finally{await browser.close();if(p)await p.close()}
