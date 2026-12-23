@@ -6,6 +6,7 @@ import {backup,DatabaseSync} from 'node:sqlite';
 import {openLocal} from './store.ts';
 import {validateExceptionStorage,syncExceptionPublication} from './exceptions.ts';
 import {validateReconciliationJobStorage} from './reconciliation-jobs.ts';
+import {validateEvidenceRequestStorage} from './evidence-requests.ts';
 import {validateOnboardingStorage} from './onboarding.ts';
 import {validateReviewExportStorage} from './review-exports.ts';
 import {validateOCRStorage} from './ocr-review.ts';
@@ -34,6 +35,7 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  validateReviewExportStorage(db);
  validateReconciliationJobStorage(db);
  validateOnboardingStorage(db);
+ validateEvidenceRequestStorage(db);
  const allowed=new Map<string,{sha:string,packet:Packet}>();
  for(const [tenant,name] of Object.entries(FIXTURES)){
   const dir=new URL('../fixtures/'+name+'/',import.meta.url),packet=JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')) as Packet;

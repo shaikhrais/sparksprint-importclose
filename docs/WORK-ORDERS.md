@@ -14,7 +14,7 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 | W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Edge-case regression in W08.A; customer validation |
 | W07 | Customs and finance evidence reconciliation | W04–W06 | W07 | Edge-case regression in W08.A; human review, no filings/payments |
 | W08 | Landed cost, audit and cross-layer reconciliation | W05–W07 | W08 | **W08.A**: deterministic reconciliation and mock connector edge-case regression, after W09 workflows |
-| W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A local pass** audit/operations and local recovery; **W09.B** structured customer evidence request/reply; browser QA still pending |
+| W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A local pass** audit/operations and local recovery; **W09.B local pass** structured customer evidence request/reply; browser QA still pending |
 | W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A** final isolated qualification; real identity, hosting, privacy, recovery and security evidence require approval |
 | W11 | Managed pilot onboarding, handover and customer acceptance | W01–W10 | W11 local rehearsal | **W11.A** final local handover/go-no-go; real pilot only after explicit approval |
 | W12 | Read-only data integrations, verified providers and operational rollout | W01–W11; mock adapters already available | W12 mock connectors | Provider/customer authority, actual schema qualification and commercial terms; no live integration without approval |
@@ -25,7 +25,7 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 |---|---|---|---|
 | 1 | W03.A Controlled sample onboarding and intake (LOCAL PASS; former W24) | Existing W02/W03/W04/W09 API foundations, W11 rehearsal | Own-tenant consent, exact sample scope, expiry/revocation, controlled source acceptance, audit/rollback tests; no real upload or credentials |
 | 2 | W09.A Audit and operations (LOCAL PASS; former W25) | W03.A and existing W20–W23 features | Sanitized tenant activity, job health and local recovery drill |
-| 3 | W09.B Evidence requests and responses (former W26) | W03.A and existing W20/W21 | Scoped structured synthetic customer request/reply, append-only status, no external messages |
+| 3 | W09.B Evidence requests and responses (LOCAL PASS; former W26) | W03.A and existing W20/W21 | Scoped structured synthetic customer request/reply, append-only status, no external messages |
 | 4 | W08.A Regression (former W27) | W09.A/B, existing W05–W08/W12 mock adapters/W19/W22 | Deterministic edge-case and connector tests; no external providers |
 | 5 | W10.A Release-candidate qualification (former W28) | All above | Full tests, isolated package, local abuse/restore checks, browser only if available; disclose blocked hosted gates |
 | 6 | W11.A Pilot handover (former W29) | W10.A | Demo workflow, verified evidence, go/no-go and remaining owner approvals; no live transfer/deployment |
@@ -66,3 +66,4 @@ Do not introduce W13 or later parent work orders. Report the subtask under its p
 |---|---|---|
 | W03.A | LOCAL PASS / LIVE BLOCKED | Seven new tests, 244 total; durable v13 journal, exact 16-file manifest and scope digest, customer consent/admin acceptance, expiry/revocation, scoped intake receipt, rollback, backup/restore, v12 migration, OpenAPI success contracts. CSV-only; legacy fixture demos remain separate. Browser, hosted identity/security and real customer acceptance pending. |
 | W09.A | LOCAL PASS / LIVE BLOCKED | Four new tests, 248 total; role-scoped sanitized activity, current job counters and expired lease signals, read-only OpenAPI response, actual isolated backup/restore and bounded retry recovery with unchanged publication. No inferred backup/host health; browser and real operations approval pending. |
+| W09.B | LOCAL PASS / LIVE BLOCKED | Six new tests, 254 total; v14 immutable request and append-only response history, exact candidate/dataset scope, role isolation, optimistic state changes, stale publication rejection, rollback and restore, five API routes. No attachment, free text, external messaging or live source changes. |

@@ -85,7 +85,7 @@ test('existing v4 run survives v5 migration; previous report shape unchanged, ou
   for(const [index,file] of ['0001_foundation.sql','0002_ingestion.sql','0003_mapping.sql','0004_reconciliation.sql'].entries()){old.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));old.exec('PRAGMA user_version='+(index+1));}
   loadFixtures(old);
   old.prepare('INSERT INTO reconciliation_runs VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(A,'OLD-RUN','procurement','procurement-1.0.0',D,'a'.repeat(64),'[]','[]','ALICE',100,0);old.close();
-  const db=openLocal(path),service=createLocalService(db),token=service.issueFixtureSession('ALICE');assert.equal(db.prepare('PRAGMA user_version').get()?.user_version,13);
+  const db=openLocal(path),service=createLocalService(db),token=service.issueFixtureSession('ALICE');assert.equal(db.prepare('PRAGMA user_version').get()?.user_version,14);
   const prev=service.getReconciliationRun(token,A,'OLD-RUN');assert.equal(prev.status,200);assert.equal(body(prev).outputs,undefined);
   assert.equal(service.runCostAudit(token,A,D).status,201);assert.equal(db.prepare("SELECT count(*) n FROM reconciliation_runs").get()?.n,2);db.close();
  }finally{rmSync(dir,{recursive:true,force:true})}

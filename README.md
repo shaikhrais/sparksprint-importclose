@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (248 tests after W09.A)
+- tests: local Node built-in test suite (254 tests after W09.B)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -70,3 +70,5 @@ W23 documents the loopback fixture portal API in [OpenAPI JSON](docs/openapi.jso
 W03.A adds controlled fictional customer onboarding and exact CSV source acceptance: [W03.A](docs/W03-A-ONBOARDING.md). Local only; no real consent, live upload or deployment.
 
 W09.A adds a scoped read-only [operations and local recovery view](docs/W09-A-OPERATIONS.md); no production monitoring or inferred backup readiness.
+
+W09.B adds [structured sample evidence requests and replies](docs/W09-B-EVIDENCE.md), without external communication or real source modification.

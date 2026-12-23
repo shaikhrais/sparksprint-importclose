@@ -89,8 +89,8 @@ test('W03.A v12 fixture upgrade preserves existing records and adds empty journa
  const dir=mkdtempSync(join(tmpdir(),'importclose-onboarding-migration-'));let p:Awaited<ReturnType<typeof setup>>|undefined;
  try{
   p=await setup(true,join(dir,'store'));const rows=p.n('canonical_rows',A);
-  p.db.exec('DROP TABLE onboarding_events; PRAGMA user_version=12');await p.close();p=undefined;
-  p=await setup(true,join(dir,'store'));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,13);assert.equal(p.n('canonical_rows',A),rows);
+  p.db.exec('DROP TABLE evidence_request_events; DROP TABLE evidence_requests; DROP TABLE onboarding_events; PRAGMA user_version=12');await p.close();p=undefined;
+  p=await setup(true,join(dir,'store'));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,14);assert.equal(p.n('canonical_rows',A),rows);
   const c=await p.login('customer-a');assert.equal((await p.view(c)).json.state,'not_started');
  }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
 });

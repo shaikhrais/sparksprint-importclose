@@ -4,10 +4,11 @@ import type {DatabaseSync} from 'node:sqlite';
 const personas={'TENANT-DEMO-A':{admin:'PORTAL_ADMIN_A',customer:'ALICE'},'TENANT-DEMO-B':{admin:'PORTAL_ADMIN_B',customer:'BOB'}} as const;
 const categories:Record<string,string>={
  fixture_onboarding_proposed:'scope_proposed',fixture_onboarding_authorized:'scope_authorized',fixture_onboarding_accepted:'scope_accepted',fixture_onboarding_intake_verified:'intake_verified',fixture_onboarding_revoked:'scope_revoked',
+ fixture_evidence_requested:'evidence_requested',fixture_evidence_responded:'evidence_responded',fixture_evidence_closed:'evidence_closed',fixture_evidence_cancelled:'evidence_cancelled',
  fixture_report_published:'report_published',fixture_review_export_released:'report_released',fixture_review_export_receipt:'report_receipt',
  fixture_candidate_review:'candidate_review',fixture_ocr_reviewed:'document_review',fixture_ocr_imported:'document_intake',fixture_extraction_reviewed:'document_review'
 };
-const customerVisible=new Set(['scope_proposed','scope_authorized','scope_accepted','intake_verified','scope_revoked','report_published','report_released','report_receipt']);
+const customerVisible=new Set(['evidence_requested','evidence_responded','evidence_closed','evidence_cancelled','scope_proposed','scope_authorized','scope_accepted','intake_verified','scope_revoked','report_published','report_released','report_receipt']);
 const states=['queued','running','retry_wait','succeeded','failed','cancelled'] as const;
 const ingestionStates=['queued','running','succeeded','rejected','dead'] as const;
 function time(value:unknown){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))return null;const n=Date.parse(value.replace(' ','T')+'Z');return Number.isFinite(n)?new Date(n).toISOString():null}

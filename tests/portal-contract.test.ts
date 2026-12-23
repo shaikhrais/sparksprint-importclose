@@ -145,3 +145,16 @@ test('W09.A operations response schema and admin-only health projection',async()
   assert.ok(admin.health);assert.equal(customer.health,undefined);assert.equal(admin.live_monitoring,false);
  }finally{await p.close()}
 });
+test('W09.B success envelopes for request, reply, closure and cancellation',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),c=await p.login('customer-a'),q=await p.ok('/api/evidence-requests','GET',{},a);
+  const x=q.candidates.find((v:any)=>v.datasets.length),payload={issue_id:x.issue_id,expected_version:x.version,dataset:x.datasets[0],kind:'confirm_record'};
+  let r=await p.ok('/api/evidence-requests/create','POST',payload,a);
+  const key=(v:any)=>({id:v.id,expected_version:v.version});
+  r=await p.ok('/api/evidence-requests/respond','POST',{...key(r),response:'matches_sample'},c);
+  r=await p.ok('/api/evidence-requests/close','POST',key(r),a);assert.equal(r.state,'closed');
+  r=await p.ok('/api/evidence-requests/create','POST',payload,a);
+  r=await p.ok('/api/evidence-requests/cancel','POST',key(r),a);assert.equal(r.state,'cancelled');
+  assert.equal((await p.ok('/api/evidence-requests','GET',{},c)).candidates.length,0);
+ }finally{await p.close()}
+});
