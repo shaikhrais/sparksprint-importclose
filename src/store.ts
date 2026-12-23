@@ -1,8 +1,9 @@
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash,randomBytes} from 'node:crypto';
-import {SCHEMAS,validatePacket,type Dataset,type Packet} from './contract.ts';
+import {SCHEMAS,validatePacket,canonicalKey,type Dataset,type Packet,type Row} from './contract.ts';
 import {submitFixtureUpload,uploadStatus} from './ingestion.ts';
+import {approveMapping,previewUpload,promoteBatch,type MappingSpec,type Selection} from './mapping.ts';
 type Role='customer_admin'|'analyst'|'warehouse'|'supplier'|'finance'|'customs_reviewer';
 type Reply={status:number,body:unknown};
 const finance=new Set(['statements','postings','broker_lines','ledger','payments','cost_policies','cost_components']);
@@ -13,11 +14,16 @@ const roleRead=(role:Role,dataset:Dataset)=>role==='customer_admin'||role==='ana
 export function openLocal(path=':memory:'):DatabaseSync{
  const db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');
  const current=Number(db.prepare('PRAGMA user_version').get()?.user_version??0);
- if(current>2){db.close();throw Error('unsupported database version');}
- for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql']] as const){
+ if(current>3){db.close();throw Error('unsupported database version');}
+ for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql'],[3,'0003_mapping.sql']] as const){
   if(current>=version)continue;
   db.exec('BEGIN IMMEDIATE');
-  try{db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));db.exec('PRAGMA user_version='+version);db.exec('COMMIT')}
+  try{db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));if(version===3){
+   // Upgrade W02 ordinal keys to canonical business keys, preserving row provenance. Synthetic DB only.
+   const old=db.prepare('SELECT tenant_id,dataset,row_key,revision,body FROM canonical_rows').all();
+   for(const r of old){const key=canonicalKey(r.dataset as Dataset,JSON.parse(String(r.body)) as Row);if(key!==r.row_key)db.prepare('UPDATE canonical_rows SET row_key=? WHERE tenant_id=? AND dataset=? AND row_key=? AND revision=?').run(key,r.tenant_id,r.dataset,r.row_key,r.revision)}
+  }
+  db.exec('PRAGMA user_version='+version);db.exec('COMMIT')}
   catch(e){db.exec('ROLLBACK');db.close();throw e}
  }
  return db;
@@ -41,13 +47,14 @@ export function seedSynthetic(db:DatabaseSync,packet:Packet,manifest:{tenant_id:
  for(const f of verified){
   const id='SRC-'+f.dataset;
   db.prepare('INSERT INTO source_files(tenant_id,id,dataset,sha256,row_count,stage) VALUES(?,?,?,?,?,?)').run(packet.tenant_id,id,f.dataset,f.sha256,f.row_count,'synthetic_verified');
-  for(const [i,row] of packet.datasets[f.dataset].entries())db.prepare('INSERT INTO canonical_rows(tenant_id,dataset,row_key,source_id,source_row,revision,body) VALUES(?,?,?,?,?,1,?)').run(packet.tenant_id,f.dataset,String(i+1),id,i+1,JSON.stringify(row));
+  for(const [i,row] of packet.datasets[f.dataset].entries())db.prepare('INSERT INTO canonical_rows(tenant_id,dataset,row_key,source_id,source_row,revision,body) VALUES(?,?,?,?,?,1,?)').run(packet.tenant_id,f.dataset,canonicalKey(f.dataset,row),id,i+1,JSON.stringify(row));
  }
  db.exec('COMMIT');
  }catch(e){db.exec('ROLLBACK');throw e;}
 }
-export function loadFixtures(db:DatabaseSync){
- for(const name of ['exception','clean']){
+export function loadFixtures(db:DatabaseSync,includeCanonical=true){
+ if(!includeCanonical){for(const id of ['TENANT-DEMO-A','TENANT-DEMO-B'])db.prepare('INSERT INTO tenants(id,label,fixture_only) VALUES(?,?,1)').run(id,id)}
+ if(includeCanonical)for(const name of ['exception','clean']){
  const dir=new URL('../fixtures/'+name+'/',import.meta.url);
  seedSynthetic(db,JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')),JSON.parse(readFileSync(new URL('manifest.json',dir),'utf8')),filename=>readFileSync(new URL(filename,dir)));
  }
@@ -75,7 +82,7 @@ export function createLocalService(db:DatabaseSync){
   if(!member)return {status:403,body:{error:'forbidden'}}; // Don't enumerate tenant existence or log customer data.
   if(!Object.hasOwn(SCHEMAS,dataset))return {status:404,body:{error:'not found'}};
   if(!roleRead(member.role as Role,dataset as Dataset)){audit(tenant,session.user,'read_dataset',dataset,'denied');return {status:403,body:{error:'forbidden'}};}
-  const rows=db.prepare('SELECT row_key,revision,source_id,source_row,body FROM canonical_rows WHERE tenant_id=? AND dataset=? ORDER BY CAST(row_key AS INTEGER) LIMIT 100').all(tenant,dataset).map(r=>({row_key:r.row_key,revision:r.revision,source_id:r.source_id,source_row:r.source_row,data:JSON.parse(String(r.body))}));
+  const rows=db.prepare('SELECT r.row_key,r.revision,r.source_id,r.source_row,r.body FROM canonical_rows r WHERE r.tenant_id=? AND r.dataset=? AND r.revision=(SELECT max(x.revision) FROM canonical_rows x WHERE x.tenant_id=r.tenant_id AND x.dataset=r.dataset AND x.row_key=r.row_key) ORDER BY r.row_key LIMIT 100').all(tenant,dataset).map(r=>({row_key:r.row_key,revision:r.revision,source_id:r.source_id,source_row:r.source_row,data:JSON.parse(String(r.body))}));
   audit(tenant,session.user,'read_dataset',dataset,'allowed');
   return {status:200,body:{dataset,rows,fixture_only:true}};
  }
@@ -86,5 +93,8 @@ export function createLocalService(db:DatabaseSync){
  function getUpload(token:string,tenant:string,id:string):Reply{
   const user=actor(token);return user?uploadStatus(db,tenant,user,id):{status:401,body:{error:'unauthenticated'}};
  }
- return {issueFixtureSession,readRows,upload,getUpload,revoke:(token:string)=>sessions.delete(token)};
+ function approve(token:string,tenant:string,spec:MappingSpec,now=Date.now()):Reply{const user=actor(token);return user?approveMapping(db,tenant,user,spec,now):{status:401,body:{error:'unauthenticated'}}}
+ function preview(token:string,tenant:string,uploadId:string,id:string,version:number):Reply{const user=actor(token);return user?previewUpload(db,tenant,user,uploadId,id,version):{status:401,body:{error:'unauthenticated'}}}
+ function promote(token:string,tenant:string,items:Selection[],now=Date.now()):Reply{const user=actor(token);return user?promoteBatch(db,tenant,user,items,now):{status:401,body:{error:'unauthenticated'}}}
+ return {issueFixtureSession,readRows,upload,getUpload,approveMapping:approve,previewUpload:preview,promoteBatch:promote,revoke:(token:string)=>sessions.delete(token)};
 }

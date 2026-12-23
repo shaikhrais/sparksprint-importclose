@@ -53,6 +53,7 @@ export function validCell(k:RuleType,x:Cell):boolean {
  }
 }
 const nullable=new Set(['suppliers.certificate_expiry','shipments.actual_arrival']);
+export const nullableField=(dataset:Dataset,key:string)=>nullable.has(dataset+'.'+key);
 const allowed:Record<string, Set<string>>=Object.fromEntries(Object.entries({
  'suppliers.certificate_status':['present','missing','unknown','expired'],
  'inspections.result':['pass','fail','pending','unknown'],
@@ -91,6 +92,10 @@ export function validateRow(dataset:Dataset,row:Row):string[]{
 const PK:Record<Dataset,string[]>={
  suppliers:['supplier_id'],purchase_orders:['po_id','line_id'],invoices:['invoice_id','line_id'],shipments:['shipment_id'],inspections:['inspection_id'],documents:['document_id','record_version'],freight:['freight_id'],customs:['cad_id','cad_version'],receipts:['receipt_id'],statements:['statement_id'],postings:['posting_id'],broker_lines:['row_id'],ledger:['ledger_id'],payments:['payment_id'],cost_policies:['policy_id','version'],cost_components:['component_id']
 };
+export function canonicalKey(dataset:Dataset,row:Row):string {
+ if(!Object.hasOwn(PK,dataset)||validateRow(dataset,row).length)throw Error('invalid canonical row');
+ return JSON.stringify(PK[dataset].map(k=>row[k]));
+}
 export function validatePacket(packet:Packet):string[]{
  const errors:string[]=[];
  if(packet?.schema_version!==VERSION||packet?.fixture_only!==true||!validCell('id',packet?.tenant_id))return ['invalid packet envelope; synthetic only'];
