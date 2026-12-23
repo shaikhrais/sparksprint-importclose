@@ -1,6 +1,6 @@
 // Deterministic local W05 rules. No regulatory determinations, recovery promises or external writes.
 import {createHash} from 'node:crypto';
-import type {Dataset,Row} from '../contract.ts';
+import type {Dataset,Row,LAYERS} from '../contract.ts';
 export const PROCUREMENT_VERSION='procurement-1.0.0';
 export const PROCUREMENT_DATASETS=['suppliers','purchase_orders','invoices','shipments','documents'] as const;
 export type ProcurementDataset=typeof PROCUREMENT_DATASETS[number];
@@ -8,13 +8,13 @@ export type Evidence={dataset:Dataset,row_key:string,revision:number,source_id:s
 export type InputRow={data:Row,evidence:Evidence};
 export type CanonicalInput=Record<Dataset,InputRow[]>;
 export type Finding={
- issue_id:string,rule_code:string,layer:'suppliers'|'purchase'|'documents',severity:'review'|'high',
+ issue_id:string,rule_code:string,layer:typeof LAYERS[number][0],severity:'review'|'high',
  subject:{type:string,key:string},title:string,condition:string,action:string,
  observed:Record<string,string>,
  nominal?:{minor_units:string,currency:string,basis:string},
  evidence:Evidence[],status:'candidate_review'
 };
-export type Coverage={layer:'suppliers'|'purchase'|'documents',records:number,state:'evaluated_available_records'|'not_evaluated'|'incomplete',note:string};
+export type Coverage={layer:typeof LAYERS[number][0],records:number,state:'evaluated_available_records'|'not_evaluated'|'incomplete',note:string};
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
 const val=(r:InputRow,k:string)=>String(r.data[k]);
 const n=(r:InputRow,k:string)=>BigInt(Number(r.data[k]));

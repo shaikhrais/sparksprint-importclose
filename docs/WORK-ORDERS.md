@@ -6,7 +6,7 @@
 | W03 secure uploads/staging | LOCAL PASS / PRODUCTION GATES PENDING | 17 ingestion tests; 32 independent CSV uploads staged with roles, hash, duplicate, bounds, quarantine, retries, lease and restart. No real uploads, hosted scanner or provider feed. |
 | W04 mapping/extraction | LOCAL CSV PASS / OTHER FORMATS PENDING | 15 mapping tests; 32 uploaded CSVs independently normalized and promoted into separate empty tenants, strict conversion, row errors, versioned approval and lineage, atomic batch / stale review gates. Real source formats, PDF/OCR/XLSX and production access pending. |
 | W05 supplier, PO, docs | LOCAL PASS | 14 new tests; deterministic versioned evidence-linked supplier, purchase and core document findings, immutable run history; exception 2, clean 0. Structured metadata only, no real source or PDF checks. |
-| W06 quality, logistics, warehouse | OPEN | W05; physical approvals remain human. |
+| W06 quality, logistics, warehouse | LOCAL PASS | 14 new tests, 86 total; versioned evidence-linked quality, freight and warehouse rules; exception 3, clean 0; source timing and physical approvals remain human. Production gates pending. |
 | W07 customs, finance | OPEN | W04/W05; no customs filing/payment writes. |
 | W08 cost, audit | OPEN | W06/W07; policy/version provenance. |
 | W09 portal integration | OPEN | W08; preserve public demo. |

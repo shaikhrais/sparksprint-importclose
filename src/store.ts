@@ -4,7 +4,7 @@ import {createHash,randomBytes} from 'node:crypto';
 import {SCHEMAS,validatePacket,canonicalKey,type Dataset,type Packet,type Row} from './contract.ts';
 import {submitFixtureUpload,uploadStatus} from './ingestion.ts';
 import {approveMapping,previewUpload,promoteBatch,type MappingSpec,type Selection} from './mapping.ts';
-import {runProcurement,getReconciliationRun} from './reconciliation.ts';
+import {runProcurement,runOperations,getReconciliationRun} from './reconciliation.ts';
 type Role='customer_admin'|'analyst'|'warehouse'|'supplier'|'finance'|'customs_reviewer';
 type Reply={status:number,body:unknown};
 const finance=new Set(['statements','postings','broker_lines','ledger','payments','cost_policies','cost_components']);
@@ -98,6 +98,7 @@ export function createLocalService(db:DatabaseSync){
  function preview(token:string,tenant:string,uploadId:string,id:string,version:number):Reply{const user=actor(token);return user?previewUpload(db,tenant,user,uploadId,id,version):{status:401,body:{error:'unauthenticated'}}}
  function promote(token:string,tenant:string,items:Selection[],now=Date.now()):Reply{const user=actor(token);return user?promoteBatch(db,tenant,user,items,now):{status:401,body:{error:'unauthenticated'}}}
  function reconcile(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runProcurement(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
+ function reconcileOperations(token:string,tenant:string,asOf:string,now=Date.now()):Reply{const user=actor(token);return user?runOperations(db,tenant,user,asOf,now):{status:401,body:{error:'unauthenticated'}}}
  function getRun(token:string,tenant:string,id:string):Reply{const user=actor(token);return user?getReconciliationRun(db,tenant,user,id):{status:401,body:{error:'unauthenticated'}}}
- return {issueFixtureSession,readRows,upload,getUpload,approveMapping:approve,previewUpload:preview,promoteBatch:promote,runProcurement:reconcile,getReconciliationRun:getRun,revoke:(token:string)=>sessions.delete(token)};
+ return {issueFixtureSession,readRows,upload,getUpload,approveMapping:approve,previewUpload:preview,promoteBatch:promote,runProcurement:reconcile,runOperations:reconcileOperations,getReconciliationRun:getRun,revoke:(token:string)=>sessions.delete(token)};
 }

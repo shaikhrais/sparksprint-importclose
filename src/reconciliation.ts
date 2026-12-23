@@ -2,6 +2,9 @@ import type {DatabaseSync} from 'node:sqlite';
 import {createHash,randomUUID} from 'node:crypto';
 import {SCHEMAS,VERSION,canonicalKey,validatePacket,validCell,type Dataset,type Packet,type Row} from './contract.ts';
 import {evaluateProcurement,PROCUREMENT_VERSION,PROCUREMENT_DATASETS,type CanonicalInput,type Evidence} from './rules/procurement.ts';
+import {evaluateOperations,OPERATIONS_VERSION,OPERATIONS_DATASETS} from './rules/operations.ts';
+const GROUPS={procurement:{version:PROCUREMENT_VERSION,datasets:PROCUREMENT_DATASETS,evaluate:evaluateProcurement},operations:{version:OPERATIONS_VERSION,datasets:OPERATIONS_DATASETS,evaluate:evaluateOperations}} as const;
+type Group=keyof typeof GROUPS;
 type Reply={status:number,body:Record<string,unknown>};
 const response=(status:number,body:Record<string,unknown>):Reply=>({status,body});
 const sha=(v:string)=>createHash('sha256').update(v).digest('hex');
@@ -10,7 +13,7 @@ function allowed(db:DatabaseSync,tenant:string,user:string){
 }
 const tx=<T>(db:DatabaseSync,fn:()=>T):T=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}};
 function audit(db:DatabaseSync,tenant:string,user:string,operation:string,id:string){db.prepare('INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,?)').run(tenant,user,operation,id,'allowed')}
-function snapshot(db:DatabaseSync,tenant:string){
+function snapshot(db:DatabaseSync,tenant:string,datasets:readonly Dataset[]){
  const rows=db.prepare('SELECT r.dataset,r.row_key,r.revision,r.source_id,r.source_row,r.body,s.sha256,s.dataset AS source_dataset FROM canonical_rows r JOIN source_files s ON s.tenant_id=r.tenant_id AND s.id=r.source_id WHERE r.tenant_id=? AND r.revision=(SELECT max(x.revision) FROM canonical_rows x WHERE x.tenant_id=r.tenant_id AND x.dataset=r.dataset AND x.row_key=r.row_key) ORDER BY r.dataset,r.row_key LIMIT 10001').all(tenant);
  if(rows.length>10000)return {error:'SNAPSHOT_LIMIT'} as const;
  const input=Object.fromEntries(Object.keys(SCHEMAS).map(d=>[d,[]])) as CanonicalInput;
@@ -25,7 +28,7 @@ function snapshot(db:DatabaseSync,tenant:string){
  }catch{return {error:'CANONICAL_ROW_INVALID'} as const}
  const packet:Packet={schema_version:VERSION,fixture_only:true,tenant_id:tenant,datasets:Object.fromEntries(Object.entries(input).map(([d,list])=>[d,list.map(r=>r.data)])) as Packet['datasets']};
  if(validatePacket(packet).length)return {error:'CANONICAL_PACKET_INVALID'} as const;
- const refs=PROCUREMENT_DATASETS.flatMap(d=>input[d].map(r=>({...r.evidence,body_sha256:sha(JSON.stringify(r.data))})));
+ const refs=datasets.flatMap(d=>input[d].map(r=>({...r.evidence,body_sha256:sha(JSON.stringify(r.data))})));
  return {input,refs,snapshotSha:sha(JSON.stringify(refs))} as const;
 }
 function report(db:DatabaseSync,tenant:string,id:string){
@@ -33,20 +36,23 @@ function report(db:DatabaseSync,tenant:string,id:string){
  if(!run)return;
  return {run_id:run.id,rule_group:run.rule_group,rule_version:run.rule_version,as_of:run.as_of,snapshot_sha:run.snapshot_sha,coverage:JSON.parse(String(run.coverage_json)),finding_count:run.finding_count,findings:db.prepare('SELECT finding_json FROM reconciliation_findings WHERE tenant_id=? AND run_id=? ORDER BY rule_code,issue_id').all(tenant,id).map(r=>JSON.parse(String(r.finding_json))),fixture_only:true};
 }
-export function runProcurement(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{
+function runGroup(db:DatabaseSync,tenant:string,user:string,asOf:string,group:Group,now:number):Reply{
+ const config=GROUPS[group];
  if(!allowed(db,tenant,user))return response(403,{error:'forbidden'});
  if(!validCell('date',asOf))return response(400,{error:'INVALID_AS_OF'});
  return tx(db,()=>{
- const s=snapshot(db,tenant);if('error' in s)return response(422,{error:s.error});
- const prior=db.prepare('SELECT id FROM reconciliation_runs WHERE tenant_id=? AND rule_group=? AND rule_version=? AND as_of=? AND snapshot_sha=?').get(tenant,'procurement',PROCUREMENT_VERSION,asOf,s.snapshotSha);
+ const s=snapshot(db,tenant,config.datasets);if('error' in s)return response(422,{error:s.error});
+ const prior=db.prepare('SELECT id FROM reconciliation_runs WHERE tenant_id=? AND rule_group=? AND rule_version=? AND as_of=? AND snapshot_sha=?').get(tenant,group,config.version,asOf,s.snapshotSha);
  if(prior){audit(db,tenant,user,'reconciliation_reused',String(prior.id));return response(200,{...report(db,tenant,String(prior.id)),duplicate:true})}
- const {findings,coverage}=evaluateProcurement(s.input,tenant,asOf),id=randomUUID();
- db.prepare('INSERT INTO reconciliation_runs VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(tenant,id,'procurement',PROCUREMENT_VERSION,asOf,s.snapshotSha,JSON.stringify(s.refs),JSON.stringify(coverage),user,now,findings.length);
+ const {findings,coverage}=config.evaluate(s.input,tenant,asOf),id=randomUUID();
+ db.prepare('INSERT INTO reconciliation_runs VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(tenant,id,group,config.version,asOf,s.snapshotSha,JSON.stringify(s.refs),JSON.stringify(coverage),user,now,findings.length);
  for(const f of findings)db.prepare('INSERT INTO reconciliation_findings VALUES(?,?,?,?,?,?,?)').run(tenant,id,f.issue_id,f.rule_code,f.layer,f.severity,JSON.stringify(f));
  audit(db,tenant,user,'reconciliation_completed',id);
  return response(201,{...report(db,tenant,id),duplicate:false});
  });
 }
+export function runProcurement(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{return runGroup(db,tenant,user,asOf,'procurement',now)}
+export function runOperations(db:DatabaseSync,tenant:string,user:string,asOf:string,now=Date.now()):Reply{return runGroup(db,tenant,user,asOf,'operations',now)}
 export function getReconciliationRun(db:DatabaseSync,tenant:string,user:string,id:string):Reply{
  if(!allowed(db,tenant,user))return response(403,{error:'forbidden'});
  const r=report(db,tenant,id);if(!r)return response(404,{error:'not found'});audit(db,tenant,user,'reconciliation_read',id);return response(200,r);
