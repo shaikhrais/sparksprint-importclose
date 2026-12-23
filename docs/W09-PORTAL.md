@@ -29,7 +29,7 @@ Two customer and two separate fictional delegated-admin accounts, each scoped to
 | GET /api/evidence?run_id=...&issue_id=... | admin | Current published finding only; exact normalized revision and SHA scoped to session tenant |
 | POST /api/review | admin | Fixed states needs_evidence, reviewed, reopened; no free text or external action |
 
-Review events (schema v6) append to a tenant/run/issue-scoped table with immutable triggers and audit event in same transaction. A review is a workflow annotation, never a verified claim or altered reconciliation result. No source bytes are returned to the browser; source normalized rows available only to the scoped admin. Prior run records and migration v5 outputs remain unchanged. Current report publication and sessions are intentionally in-memory and reset on restart; no production persistence/retention, external access or user identity provider.
+Review events (schema v6) append to a tenant/run/issue-scoped table with immutable triggers and audit event in same transaction. A review is a workflow annotation, never a verified claim or altered reconciliation result. No source bytes are returned to the browser; source normalized rows available only to the scoped admin. Prior run records and migration v5 outputs remain unchanged. At W09 report publication and sessions were in-memory. W10 adds opt-in local fixture persistence and recovery; sessions still reset. No production persistence/retention, external access or user identity provider; see W10-READINESS.md.
 
 ## Verification
 
