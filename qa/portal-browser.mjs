@@ -33,7 +33,7 @@ try{
  assert.equal(await desktop.getByRole('button',{name:'2. Approve mappings & promote'}).isDisabled(),true);
  await step(desktop,'1. Stage 16 sample files','/api/stage');await step(desktop,'2. Approve mappings & promote','/api/promote');await step(desktop,'3. Run reconciliation','/api/reconcile');
  await desktop.getByRole('button',{name:'Overview',exact:true}).click();await desktop.getByText('CAD 23,110.00',{exact:true}).waitFor();
- assert.equal(await desktop.locator('.layer-row').count(),10);assert.equal(await desktop.locator('[aria-current="page"]').textContent(),'Overview');
+ assert.equal(await desktop.locator('.layer-row').count(),10);await desktop.locator('.port-art').waitFor({state:'visible'});await desktop.waitForFunction(()=>document.querySelector('.port-art')?.naturalWidth===900);assert.equal(await desktop.locator('[aria-current="page"]').textContent(),'Overview');
  await noOverflow(desktop);await snapshot(desktop,'admin-desktop.png');
 
  // W03.A and W09.A/B: exercise exact sample onboarding and evidence request in the UI.
