@@ -142,6 +142,14 @@ try{
  assert.equal(await desktop.locator('.ocr-history-row').filter({hasText:'· Current'}).count(),1);
  assert.equal(await desktop.locator('.ocr-history-row').filter({hasText:'· Historical'}).count(),1);
  await snapshot(desktop,'admin-ocr-revised.png');
+ // Reviews are run-scoped. Changed evidence must receive a new review rather than inheriting the prior annotation.
+ await desktop.getByRole('button',{name:'Review queue',exact:true}).click();
+ await desktop.getByText('Awaiting review',{exact:true}).first().waitFor();
+ assert.equal(await desktop.getByText('Reviewed (sample)',{exact:true}).count(),0);
+ await first.click();
+ await dialog.getByRole('button',{name:'Reviewed (sample)',exact:true}).click();
+ await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('Review event recorded'));
+ await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();
  // W21 approve the exact customer-view snapshot, then exercise download and receipt as the customer.
  await desktop.getByRole('button',{name:'Review reports',exact:true}).click();
  await desktop.getByRole('button',{name:'Inspect exact customer preview'}).click();
