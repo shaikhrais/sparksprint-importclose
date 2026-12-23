@@ -13,7 +13,7 @@ const sha=(v:string)=>createHash('sha256').update(v).digest('hex');
 function allowed(db:DatabaseSync,tenant:string,user:string){
  return !!db.prepare("SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.enabled=1 AND u.enabled=1 AND t.fixture_only=1 AND m.role IN ('customer_admin','analyst')").get(tenant,user);
 }
-const tx=<T>(db:DatabaseSync,fn:()=>T):T=>{db.exec('BEGIN IMMEDIATE');try{const r=fn();db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}};
+import {transaction as tx} from './transaction.ts';
 function audit(db:DatabaseSync,tenant:string,user:string,operation:string,id:string){db.prepare('INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,?)').run(tenant,user,operation,id,'allowed')}
 function snapshot(db:DatabaseSync,tenant:string,datasets:readonly Dataset[]){
  const rows=db.prepare('SELECT r.dataset,r.row_key,r.revision,r.source_id,r.source_row,r.body,s.sha256,s.dataset AS source_dataset FROM canonical_rows r JOIN source_files s ON s.tenant_id=r.tenant_id AND s.id=r.source_id WHERE r.tenant_id=? AND r.revision=(SELECT max(x.revision) FROM canonical_rows x WHERE x.tenant_id=r.tenant_id AND x.dataset=r.dataset AND x.row_key=r.row_key) ORDER BY r.dataset,r.row_key LIMIT 10001').all(tenant);

@@ -130,3 +130,11 @@ export function fixtureReviewerDecisions(name:Fixture,p:ScanPreview):ReviewDecis
  const f=valuesForFixture(name,p.source.dataset);if(f.tenant!==p.source.tenant)fail('FIXTURE_REVIEW_TENANT');
  return p.receipt.fields.map((field,i)=>({field:field.field,value:f.values[i],verified_against_image:true,reason:field.state==='low_confidence'||field.text!==f.values[i]?'Synthetic fixture oracle comparison; actual human verification not performed.':''}));
 }
+
+// W18 fixture-only admission check. It does not fill or confirm reviewer fields.
+// Real customer values and genuinely revised business records remain disabled.
+export function assertFixtureApproval(p:ScanPreview,a:ReturnType<typeof approveScan>){
+ const name=p.source.tenant==='TENANT-DEMO-A'?'exception':'clean';
+ const f=valuesForFixture(name,p.source.dataset);
+ if(a.approval.tenant!==f.tenant||a.approval.review_digest!==p.review_digest||a.approval.decisions.length!==f.fields.length||a.approval.decisions.some((d,i)=>d.field!==f.fields[i]||d.value!==f.values[i]))fail('OCR_APPROVAL_NOT_BUNDLED_FIXTURE');
+}

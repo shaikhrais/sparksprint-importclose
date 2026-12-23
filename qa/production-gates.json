@@ -25,12 +25,12 @@
     {
       "id": "source-formats",
       "status": "blocked",
-      "evidence": "W15 mixed-format and W16 local Tesseract OCR of six controlled synthetic scans; W17 separate review queue, exact hashed raster, manual field controls, replacement state and checked approval API. Actual customer formats/layouts and OCR accuracy, durable review/lineage, browser and actual human review acceptance, hardened parser isolation and malware/CDR controls unqualified."
+      "evidence": "W15 mixed-format and W16 local Tesseract OCR of six controlled synthetic scans, W17 manual-review API, W18 local durable scan/approval/derivative lineage and atomic approved-set intake. Actual customer formats/layouts and OCR accuracy, real revision/replacement workflows, browser and human review acceptance, hardened parser isolation and malware/CDR controls unqualified."
     },
     {
       "id": "production-security-recovery",
       "status": "blocked",
-      "evidence": "Local backup/restore and rate controls tested; independent security review, production restore drill, load tests and operational runbook exercise pending."
+      "evidence": "W10 local backup/restore and rate controls, W18 local durable approved-document journal, rollback and backup/restore tests. Independent security review, production restore drill, encryption/host access controls, load tests and operational runbook exercise pending."
     },
     {
       "id": "customer-pilot",

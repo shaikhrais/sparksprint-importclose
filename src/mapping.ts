@@ -12,7 +12,7 @@ export type Selection={upload_id:string,mapping_id:string,version:number,preview
 type Preview={upload_id:string,dataset:Dataset,source_sha:string,mapping:Mapping,rows:{logical_row:number,body:Row,row_key:string}[],errors:{logical_row:number,field:string,code:string}[],preview_hash:string};
 const response=(status:number,body:Record<string,unknown>):Response=>({status,body});
 const sha=(s:string|Uint8Array)=>createHash('sha256').update(s).digest('hex');
-const tx=<T>(db:DatabaseSync,fn:()=>T):T=>{db.exec('BEGIN IMMEDIATE');try{const result=fn();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}};
+import {transaction as tx} from './transaction.ts';
 function membership(db:DatabaseSync,tenant:string,user:string,approve=false):boolean{
  const m=db.prepare('SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.enabled=1 AND u.enabled=1 AND t.fixture_only=1').get(tenant,user);
  return !!m&&(m.role==='customer_admin'||!approve&&m.role==='analyst');

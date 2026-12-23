@@ -7,7 +7,7 @@ type Request={dataset:string,filename:string,mime:string,bytes:Uint8Array,fixtur
 type Lease={tenant_id:string,id:string,upload_id:string,lease_token:string,attempts:number};
 const MAX_ATTEMPTS=3,LEASE_MS=30000;
 const hash=(v:Uint8Array)=>createHash('sha256').update(v).digest('hex');
-const tx=<T>(db:DatabaseSync,f:()=>T):T=>{db.exec('BEGIN IMMEDIATE');try{const v=f();db.exec('COMMIT');return v}catch(e){db.exec('ROLLBACK');throw e}};
+import {transaction as tx} from './transaction.ts';
 const respond=(status:number,body:Record<string,unknown>):Result=>({status,body});
 function authorized(db:DatabaseSync,tenant:string,actor:string){
  return !!db.prepare("SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.enabled=1 AND u.enabled=1 AND t.fixture_only=1 AND m.role IN ('customer_admin','analyst')").get(tenant,actor);
@@ -40,16 +40,17 @@ export function uploadStatus(db:DatabaseSync,tenant:string,actor:string,id:strin
  audit(db,tenant,actor,'upload_status',id);
  return respond(200,{...row,fixture_only:true}); // Never return bytes or raw cells.
 }
-export function claimNext(db:DatabaseSync,now=Date.now()):Lease|null{
+export function claimNext(db:DatabaseSync,now=Date.now(),scope?:{tenant:string;upload:string}):Lease|null{
  return tx(db,()=>{
+  const where=scope?' AND tenant_id=? AND upload_id=?':'',args=scope?[scope.tenant,scope.upload]:[];
   // Expired leases survive restart. A final crashed attempt becomes manual review, not success.
-  const dead=db.prepare("SELECT tenant_id,id,upload_id FROM ingestion_jobs WHERE state='running' AND lease_until_ms<=? AND attempts>=?").all(now,MAX_ATTEMPTS);
+  const dead=db.prepare("SELECT tenant_id,id,upload_id FROM ingestion_jobs WHERE state='running' AND lease_until_ms<=? AND attempts>=?"+where).all(now,MAX_ATTEMPTS,...args);
   for(const j of dead){
    db.prepare("UPDATE ingestion_jobs SET state='dead',lease_token=NULL,lease_until_ms=NULL,last_error='LEASE_EXPIRED' WHERE tenant_id=? AND id=?").run(j.tenant_id,j.id);
    db.prepare("UPDATE source_uploads SET status='manual_review',rejection_code='LEASE_EXPIRED' WHERE tenant_id=? AND id=?").run(j.tenant_id,j.upload_id);
   }
-  db.prepare("UPDATE ingestion_jobs SET state='queued',lease_token=NULL,lease_until_ms=NULL,available_ms=?,last_error='LEASE_EXPIRED' WHERE state='running' AND lease_until_ms<=? AND attempts<?").run(now,now,MAX_ATTEMPTS);
-  const j=db.prepare("SELECT tenant_id,id,upload_id,attempts FROM ingestion_jobs WHERE state='queued' AND available_ms<=? AND attempts<? ORDER BY available_ms,id LIMIT 1").get(now,MAX_ATTEMPTS);
+  db.prepare("UPDATE ingestion_jobs SET state='queued',lease_token=NULL,lease_until_ms=NULL,available_ms=?,last_error='LEASE_EXPIRED' WHERE state='running' AND lease_until_ms<=? AND attempts<?"+where).run(now,now,MAX_ATTEMPTS,...args);
+  const j=db.prepare("SELECT tenant_id,id,upload_id,attempts FROM ingestion_jobs WHERE state='queued' AND available_ms<=? AND attempts<?"+where+" ORDER BY available_ms,id LIMIT 1").get(now,MAX_ATTEMPTS,...args);
   if(!j)return null;
   const token=randomUUID();
   db.prepare("UPDATE ingestion_jobs SET state='running',attempts=attempts+1,lease_token=?,lease_until_ms=? WHERE tenant_id=? AND id=?").run(token,now+LEASE_MS,j.tenant_id,j.id);
@@ -88,3 +89,6 @@ export function completeLease(db:DatabaseSync,l:Lease,parse:(b:Uint8Array)=>Pars
  });
 }
 export function runNext(db:DatabaseSync,now=Date.now(),parse=parseCsv){const lease=claimNext(db,now);return lease?completeLease(db,lease,parse,now):'idle'}
+
+// Process only the explicit tenant upload during a transactional intake.
+export function runForUpload(db:DatabaseSync,tenant:string,upload:string,now=Date.now()){const lease=claimNext(db,now,{tenant,upload});return lease?completeLease(db,lease,parseCsv,now):'idle'}

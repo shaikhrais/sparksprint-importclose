@@ -1,30 +1,94 @@
-// W17 isolated in-memory review queue, not a canonical import or production approval.
+// W17/W18 synthetic queue. Portal uses a durable SQLite journal; pure unit adapter may use memory.
 import {createHash} from 'node:crypto';
-import {OCR_DATASETS,makeFixtureScan,prepareScan,getScanImage,approveScan,type ScanPreview} from './ocr-import.ts';
+import type {DatabaseSync} from 'node:sqlite';
+import {transaction} from './transaction.ts';
+import {OCR_DATASETS,makeFixtureScan,prepareScan,getScanImage,approveScan,assertFixtureApproval,type ScanPreview} from './ocr-import.ts';
 type Dataset=typeof OCR_DATASETS[number];
 type Tenant=ScanPreview['source']['tenant'];
 type Actor='PORTAL_ADMIN_A'|'PORTAL_ADMIN_B';
 type Approval=ReturnType<typeof approveScan>;
 type Decisions=Parameters<typeof approveScan>[4];
-type Entry={preview:ScanPreview,image:Buffer,actor?:Actor,approval?:Approval,requestHash?:string,returnReason?:string};
+type Entry={preview:ScanPreview,image:Buffer,actor?:Actor,approval?:Approval,requestHash?:string,returnReason?:string,imported?:{upload_id:string,batch_id:string}};
 const scope={ 'TENANT-DEMO-A':{fixture:'exception',actor:'PORTAL_ADMIN_A',reviewer:'ALICE'},'TENANT-DEMO-B':{fixture:'clean',actor:'PORTAL_ADMIN_B',reviewer:'BOB'}} as const;
 export class OCRQueueError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 const fail=(status:number,code:string):never=>{throw new OCRQueueError(status,code)};
-const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
+const hash=(s:string|Uint8Array)=>createHash('sha256').update(s).digest('hex');
 const validDigest=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
-export function createOCRReviewQueue(makeScan=makeFixtureScan){
+// Decode the immutable journal and check hashes before any image, review or import is served.
+function storedEntry(db:DatabaseSync,tenant:Tenant,dataset:Dataset):Entry|undefined{
+ const d=db.prepare('SELECT * FROM ocr_documents WHERE tenant_id=? AND dataset=?').get(tenant,dataset);if(!d)return undefined;
+ const r=JSON.parse(String(d.receipt_json)),source={fixture_only:true as const,tenant,dataset,format:r.format,bytes:Buffer.from(d.original_bytes as Uint8Array)},image=Buffer.from(d.image_bytes as Uint8Array);
+ const preview:ScanPreview={source,receipt:r,review_digest:String(d.review_digest)};
+ if(!Object.hasOwn(scope,tenant)||r.tenant!==tenant||r.dataset!==dataset||r.fixture_only!==true||d.extracted_by!==scope[tenant].actor||
+ hash(String(d.receipt_json))!==preview.review_digest||hash(source.bytes)!==r.original_sha||hash(image)!==r.image_sha||image.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')fail(422,'OCR_STORED_EVIDENCE_MISMATCH');
+ const e:Entry={preview,image};
+ const row=db.prepare('SELECT * FROM ocr_review_events WHERE tenant_id=? AND dataset=?').get(tenant,dataset);
+ if(row){
+  if(row.review_digest!==preview.review_digest||row.actor_id!==scope[tenant].actor)fail(422,'OCR_STORED_REVIEW_MISMATCH');
+  e.actor=row.actor_id as Actor;
+  if(row.state==='needs_replacement')e.returnReason=String(row.reason);
+  else if(row.state==='verified_sample'){
+   const approval=JSON.parse(String(row.approval_json)),derived=Buffer.from(row.derived_bytes as Uint8Array);
+   const approval_digest=String(row.approval_digest);
+   if(hash(String(row.approval_json))!==approval_digest||hash(derived)!==approval.derived_sha||approval.tenant!==tenant||approval.reviewer!==scope[tenant].reviewer||approval.review_digest!==preview.review_digest||approval.original_sha!==r.original_sha||approval.image_sha!==r.image_sha||hash(JSON.stringify(approval.decisions))!==row.request_hash)fail(422,'OCR_STORED_REVIEW_MISMATCH');
+   e.approval={approval,derived,approval_digest,reviewed_row_count:1,correction_count:approval.decisions.filter((x,i)=>x.value!==r.fields[i].text).length};
+   assertFixtureApproval(preview,e.approval);e.requestHash=String(row.request_hash);
+  }else fail(422,'OCR_STORED_REVIEW_MISMATCH');
+ }
+ const link=db.prepare('SELECT * FROM ocr_import_links WHERE tenant_id=? AND dataset=?').get(tenant,dataset);
+ if(link){
+  if(!e.approval||link.review_digest!==preview.review_digest||link.approval_digest!==e.approval.approval_digest||link.actor_id!==scope[tenant].actor)fail(422,'OCR_STORED_IMPORT_MISMATCH');
+  const p=db.prepare('SELECT p.batch_id,p.source_id,u.dataset,u.sha256,u.payload,s.sha256 AS source_sha FROM promotion_uploads p JOIN source_uploads u ON u.tenant_id=p.tenant_id AND u.id=p.upload_id JOIN source_files s ON s.tenant_id=p.tenant_id AND s.id=p.source_id WHERE p.tenant_id=? AND p.upload_id=?').get(tenant,link.upload_id);
+  if(!p||p.batch_id!==link.batch_id||p.dataset!==dataset||p.sha256!==e.approval.approval.derived_sha||p.source_sha!==p.sha256||!Buffer.from(p.payload as Uint8Array).equals(e.approval.derived))fail(422,'OCR_STORED_IMPORT_MISMATCH');
+  e.imported={upload_id:String(link.upload_id),batch_id:String(link.batch_id)};
+ }
+ return e;
+}
+// Called on private store admission / backup. Recompute trusted original scan and actual OCR,
+// not merely a user-provided "fixture" flag or a self-reported digest.
+export function validateOCRStorage(db:DatabaseSync,strict=true){
+ const allowed=new Map<string,{sha:string,upload_id:string,source_id:string}>();
+ if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ocr_documents'").get()){if(Number(db.prepare('PRAGMA user_version').get()?.user_version)>=8)fail(422,'OCR_MISSING_JOURNAL');return allowed;} // pre-W18 migration
+ const rows=db.prepare('SELECT tenant_id,dataset FROM ocr_documents').all();if(rows.length>6)fail(422,'OCR_STORAGE_LIMIT');
+ for(const row of rows){
+  const tenant=String(row.tenant_id) as Tenant,dataset=String(row.dataset) as Dataset;
+  if(!Object.hasOwn(scope,tenant)||!OCR_DATASETS.includes(dataset))fail(422,'OCR_STORED_EVIDENCE_MISMATCH');
+  const e=storedEntry(db,tenant,dataset)!;
+  if(strict){
+   const sample=makeFixtureScan(scope[tenant].fixture,dataset);
+   if(!sample.bytes.equals(e.preview.source.bytes)||sample.format!==e.preview.source.format||!getScanImage(e.preview).equals(e.image))fail(422,'OCR_STORED_EVIDENCE_MISMATCH');
+   if(e.approval){
+    const fresh=approveScan(e.preview,e.preview.review_digest,tenant,scope[tenant].reviewer,e.approval.approval.decisions);
+    if(fresh.approval_digest!==e.approval.approval_digest||!fresh.derived.equals(e.approval.derived))fail(422,'OCR_STORED_REVIEW_MISMATCH');
+   }else if(prepareScan(sample).review_digest!==e.preview.review_digest)fail(422,'OCR_STORED_EVIDENCE_MISMATCH');
+  }
+  if(e.imported&&e.approval){
+   const pr=db.prepare('SELECT source_id FROM promotion_uploads WHERE tenant_id=? AND upload_id=?').get(tenant,e.imported.upload_id);
+   const evidence=db.prepare('SELECT dataset,row_key,revision,disposition FROM promotion_rows WHERE tenant_id=? AND upload_id=?').all(tenant,e.imported.upload_id);
+   if(!pr||evidence.length!==1||evidence[0].dataset!==dataset||evidence[0].revision!==1||!['inserted','unchanged'].includes(String(evidence[0].disposition)))fail(422,'OCR_STORED_IMPORT_MISMATCH');
+   allowed.set(JSON.stringify([tenant,dataset]),{sha:e.approval.approval.derived_sha,upload_id:e.imported.upload_id,source_id:String(pr.source_id)});
+  }
+ }
+ for(const tenant of Object.keys(scope)){
+  const links=db.prepare('SELECT batch_id FROM ocr_import_links WHERE tenant_id=?').all(tenant);
+  if(links.length!==0&&(links.length!==3||new Set(links.map(l=>l.batch_id)).size!==1))fail(422,'OCR_INCOMPLETE_IMPORT');
+ }
+ return allowed;
+}
+export function createOCRReviewQueue(makeScan=makeFixtureScan,db?:DatabaseSync){
  const entries=new Map<string,Entry>();
  const tenantScope=(tenant:Tenant)=>{if(!Object.hasOwn(scope,tenant))fail(403,'OCR_SCOPE_DENIED');return scope[tenant]};
  const key=(tenant:Tenant,dataset:unknown)=>{tenantScope(tenant);if(!OCR_DATASETS.includes(dataset as Dataset))fail(404,'OCR_DOCUMENT_NOT_FOUND');return tenant+':'+dataset};
  const admin=(tenant:Tenant,actor:string)=>{if(tenantScope(tenant).actor!==actor)fail(403,'OCR_SCOPE_DENIED');return actor as Actor};
- const lookup=(tenant:Tenant,dataset:unknown,digest?:unknown)=>{const e=entries.get(key(tenant,dataset));if(!e||digest!==undefined&&(!validDigest(digest)||e.preview.review_digest!==digest))return fail(404,'OCR_DOCUMENT_NOT_FOUND');return e};
- const state=(e?:Entry)=>!e?'waiting_to_extract':e.approval?'verified_sample':e.returnReason?'needs_replacement':'awaiting_review';
+ const read=(tenant:Tenant,dataset:unknown)=>{const k=key(tenant,dataset);return db?storedEntry(db,tenant,dataset as Dataset):entries.get(k)};
+ const lookup=(tenant:Tenant,dataset:unknown,digest?:unknown)=>{const e=read(tenant,dataset);if(!e||digest!==undefined&&(!validDigest(digest)||e.preview.review_digest!==digest))return fail(404,'OCR_DOCUMENT_NOT_FOUND');return e};
+ const state=(e?:Entry)=>!e?'waiting_to_extract':e.imported?'imported_sample':e.approval?'verified_sample':e.returnReason?'needs_replacement':'awaiting_review';
  const summary=(dataset:Dataset,e?:Entry)=>({dataset,status:state(e),field_count:e?.preview.receipt.fields.length??0});
- const detail=(e:Entry)=>({...summary(e.preview.source.dataset,e),receipt:e.preview.receipt,review_digest:e.preview.review_digest,...(e.approval?{approval:e.approval.approval,approval_digest:e.approval.approval_digest,correction_count:e.approval.correction_count,actor:e.actor}:{}),...(e.returnReason?{return_reason:e.returnReason,actor:e.actor}:{})});
- function queue(tenant:Tenant){tenantScope(tenant);return {fixture_only:true,documents:OCR_DATASETS.map(d=>summary(d,entries.get(key(tenant,d))))}}
+ const detail=(e:Entry)=>({...summary(e.preview.source.dataset,e),receipt:e.preview.receipt,review_digest:e.preview.review_digest,...(e.approval?{approval:e.approval.approval,approval_digest:e.approval.approval_digest,correction_count:e.approval.correction_count,actor:e.actor}:{}),...(e.returnReason?{return_reason:e.returnReason,actor:e.actor}:{}),...(e.imported?{imported:e.imported}:{})});
+ function queue(tenant:Tenant){tenantScope(tenant);return {fixture_only:true,documents:OCR_DATASETS.map(d=>summary(d,read(tenant,d)))}}
  function prepare(tenant:Tenant,actor:string,dataset:unknown){
-  admin(tenant,actor);const k=key(tenant,dataset);let e=entries.get(k);
-  if(!e){const preview=prepareScan(makeScan(tenantScope(tenant).fixture,dataset as Dataset));if(preview.source.tenant!==tenant||preview.source.dataset!==dataset)fail(422,'OCR_SOURCE_SCOPE_DENIED');e={preview,image:getScanImage(preview)};entries.set(k,e)}
+  admin(tenant,actor);const k=key(tenant,dataset);let e=read(tenant,dataset);
+  if(!e){const preview=prepareScan(makeScan(tenantScope(tenant).fixture,dataset as Dataset));if(preview.source.tenant!==tenant||preview.source.dataset!==dataset)fail(422,'OCR_SOURCE_SCOPE_DENIED');e={preview,image:getScanImage(preview)};if(db){const doc=e;transaction(db,()=>{db.prepare('INSERT INTO ocr_documents VALUES(?,?,?,?,?,?,?,?)').run(tenant,dataset,preview.review_digest,preview.source.bytes,doc.image,JSON.stringify(preview.receipt),actor,Date.now());db.prepare("INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,'allowed')").run(tenant,actor,'fixture_ocr_extracted',preview.review_digest)})}else entries.set(k,e)}
   return detail(e);
  }
  function document(tenant:Tenant,actor:string,dataset:unknown,digest:unknown){admin(tenant,actor);if(!validDigest(digest))fail(404,'OCR_DOCUMENT_NOT_FOUND');return detail(lookup(tenant,dataset,digest))}
@@ -40,8 +104,9 @@ export function createOCRReviewQueue(makeScan=makeFixtureScan){
   if(e.approval){if(e.requestHash!==requestHash)fail(409,'OCR_REVIEW_ALREADY_FINAL');return {...detail(e),duplicate:true}}
   if(e.returnReason)fail(409,'OCR_REPLACEMENT_REQUIRED');
   let approval:Approval;
-  try{approval=approveScan(e.preview,digest as string,tenant,tenantScope(tenant).reviewer,normalized as Decisions)}
+  try{approval=approveScan(e.preview,digest as string,tenant,tenantScope(tenant).reviewer,normalized as Decisions);if(db)assertFixtureApproval(e.preview,approval)}
   catch(err){const code=err instanceof Error?err.message:'';fail(422,/^OCR_[A-Z0-9_]+$/.test(code)?code:'OCR_REVIEW_FAILED')}
+  if(db)transaction(db,()=>{db.prepare("INSERT INTO ocr_review_events(tenant_id,dataset,review_digest,actor_id,created_ms,state,request_hash,approval_json,approval_digest,derived_bytes) VALUES(?,?,?,?,?,'verified_sample',?,?,?,?)").run(tenant,dataset,digest,who,Date.now(),requestHash,JSON.stringify(approval.approval),approval.approval_digest,approval.derived);db.prepare("INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,'allowed')").run(tenant,who,'fixture_ocr_reviewed',approval.approval_digest)});
   e.approval=approval;e.actor=who;e.requestHash=requestHash;return {...detail(e),duplicate:false};
  }
  function requestReplacement(tenant:Tenant,actor:string,dataset:unknown,digest:unknown,reason:unknown){
@@ -49,7 +114,13 @@ export function createOCRReviewQueue(makeScan=makeFixtureScan){
   if(typeof reason!=='string'||reason.trim().length<8||reason.length>250||/[\x00-\x1f\x7f]/.test(reason))fail(400,'OCR_REPLACEMENT_REASON_REQUIRED');
   if(e.approval)fail(409,'OCR_REVIEW_ALREADY_FINAL');
   if(e.returnReason){if(e.returnReason!==reason)fail(409,'OCR_REVIEW_ALREADY_FINAL');return {...detail(e),duplicate:true}}
+  if(db)transaction(db,()=>{db.prepare("INSERT INTO ocr_review_events(tenant_id,dataset,review_digest,actor_id,created_ms,state,reason) VALUES(?,?,?,?,?,'needs_replacement',?)").run(tenant,dataset,digest,who,Date.now(),reason);db.prepare("INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,'allowed')").run(tenant,who,'fixture_ocr_replacement',String(digest))});
   e.returnReason=reason;e.actor=who;return {...detail(e),duplicate:false};
  }
- return {queue,prepare,document,image,verify,requestReplacement};
+ function approvedSet(tenant:Tenant,actor:string){
+  admin(tenant,actor);const set=OCR_DATASETS.map(d=>read(tenant,d));
+  if(set.some(e=>!e?.approval||e.returnReason))fail(409,'VERIFY_ALL_THREE_SAMPLE_SCANS_FIRST');
+  return set.map(e=>{assertFixtureApproval(e!.preview,e!.approval!);return {dataset:e!.preview.source.dataset,review_digest:e!.preview.review_digest,approval:e!.approval!,imported:e!.imported}});
+ }
+ return {queue,prepare,document,image,verify,requestReplacement,approvedSet};
 }

@@ -139,7 +139,7 @@ test('upgrade existing fixture v2 identity keys to stable v3 canonical keys',()=
  const row={supplier_id:'S1',name:'Synthetic',country:'CA',certificate_status:'missing',certificate_expiry:null};
  db.prepare('INSERT INTO tenants(id,label,fixture_only) VALUES(?,?,1)').run(A,'Synthetic');db.prepare('INSERT INTO source_files(tenant_id,id,dataset,sha256,row_count,stage) VALUES(?,?,?,?,?,?)').run(A,'SRC-suppliers','suppliers','a'.repeat(64),1,'synthetic_verified');
  db.prepare('INSERT INTO canonical_rows VALUES(?,?,?,?,?,?,?)').run(A,'suppliers','1','SRC-suppliers',1,1,JSON.stringify(row));db.close();
- db=openLocal(file);assert.equal(db.prepare('PRAGMA user_version').get()?.user_version,7);const r=db.prepare('SELECT row_key,source_id,source_row FROM canonical_rows').get();assert.equal(r?.row_key,canonicalKey('suppliers',row));assert.equal(r?.source_id,'SRC-suppliers');assert.equal(r?.source_row,1);db.close();
+ db=openLocal(file);assert.equal(db.prepare('PRAGMA user_version').get()?.user_version,8);const r=db.prepare('SELECT row_key,source_id,source_row FROM canonical_rows').get();assert.equal(r?.row_key,canonicalKey('suppliers',row));assert.equal(r?.source_id,'SRC-suppliers');assert.equal(r?.source_row,1);db.close();
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
 test('valid and orphan uploads in one batch cannot partially commit',()=>{

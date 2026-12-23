@@ -19,3 +19,5 @@ Existing loopback session, same-origin POST, rate and payload controls apply. Im
 
 ## Limitations and next work
 The per-portal queue and approval are deliberately **in memory** and reset on process restart, even if the earlier reconciliation workspace uses persistent storage. The fixture review only marks a derivative ready for a separate import; it does not stage, update canonical records, publish reports, submit customs information or alter payments. W18 should design durable transactional reviewed-document intake, lineage and revision/replacement handling before a controlled import. W14 actual identity/MFA is still not integrated. No real reviewer authority or accuracy qualification is claimed; prior local fixture checks do not qualify arbitrary scans. Browser/assistive-technology acceptance remains pending until an actual Chromium runtime is available; do not treat source-level or API tests as visual acceptance.
+
+W18 supersedes the in-memory portal queue and pending intake described above; see docs/W18-OCR-INTAKE.md. The W17 pure unit adapter remains in memory.

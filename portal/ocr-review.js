@@ -2,25 +2,39 @@
 // Local UI only. No fixture answer key, arbitrary image URLs or automatic confirmations.
 function ocrReviewView(mode){
  const names={invoices:'Commercial invoice',receipts:'Warehouse receipt',customs:'Customs accounting document'};
- const states={waiting_to_extract:'Waiting for OCR',awaiting_review:'Verification required',verified_sample:'Verified · ready for sample import',needs_replacement:'Replacement requested'};
- const root=el('div',undefined,'ocr-review'),queue=el('div',undefined,'ocr-queue'),detail=el('div'),message=el('p','Loading document queue…','muted');
- message.setAttribute('role','status');root.append(panel('Document verification',el('p',mode==='admin'?'Check the actual sample scan against extracted text. No reviewed document is imported automatically.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,message),detail);
+ const states={waiting_to_extract:'Waiting for OCR',awaiting_review:'Verification required',verified_sample:'Verified · ready for sample import',imported_sample:'Imported · reconciled',needs_replacement:'Replacement requested'};
+ const root=el('div',undefined,'ocr-review'),queue=el('div',undefined,'ocr-queue'),actions=el('div',undefined,'ocr-import-actions'),detail=el('div'),message=el('p','Loading document queue…','muted');
+ message.setAttribute('role','status');root.append(panel('Document verification',el('p',mode==='admin'?'Check the actual sample scan against extracted text. Verify all three documents, then import the approved sample set and reconcile all ten service layers.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,actions,message),detail);
  let selected=null;
  async function loadQueue(){
   try{const r=await api('/api/ocr/queue');if(!root.isConnected)return;queue.replaceChildren();
    for(const d of r.documents){
-    const item=add(el('article',undefined,'ocr-queue-item'),el('strong',names[d.dataset]),badge(states[d.status],d.status==='verified_sample'?'good':d.status==='needs_replacement'?'high':'warn'));
+    const item=add(el('article',undefined,'ocr-queue-item'),el('strong',names[d.dataset]),badge(states[d.status],['verified_sample','imported_sample'].includes(d.status)?'good':d.status==='needs_replacement'?'high':'warn'));
     if(mode==='admin'){
      const open=button(d.status==='waiting_to_extract'?'Extract sample scan':'Open scan',()=>task(async()=>{
       message.textContent='Preparing sample evidence…';const doc=await api('/api/ocr/prepare','POST',{dataset:d.dataset});if(!root.isConnected)return;selected=doc.dataset;renderDocument(doc);await loadQueue();
      }));open.dataset.action='true';open.setAttribute('aria-label',(d.status==='waiting_to_extract'?'Extract ':'Open ')+names[d.dataset]);item.append(open);
     }queue.append(item);
-   }message.textContent='Queue is local to this sample tenant. Review state resets on server restart.';
+   }
+   actions.replaceChildren();
+   if(mode==='admin'){
+    const allVerified=r.documents.every(d=>d.status==='verified_sample'),allImported=r.documents.every(d=>d.status==='imported_sample');
+    if(allImported)actions.append(el('p','All three approved documents are linked to a completed sample reconciliation.','muted'));
+    else{
+     const run=button('Import verified set & reconcile',()=>task(async()=>{
+      if(!allVerified)return;message.textContent='Importing approved sample set and running reconciliation…';
+      const result=await api('/api/ocr/import','POST',{as_of:data.as_of});
+      if(!root.isConnected)return;await refresh();status(result.duplicate?'Existing verified import reused.':'Three reviewed documents imported. All ten service layers reconciled; '+result.candidate_count+' sample review candidates.');
+     }),'primary');run.dataset.action='true';run.dataset.disabled=String(!allVerified);run.disabled=busy||!allVerified;
+     actions.append(run,el('p','All three documents must be verified. The import and report publication succeed together or roll back together.','muted'));
+    }
+   }
+   message.textContent='Review status is saved in the local database. Persistent mode retains it after restart.';
   }catch(e){if(!root.isConnected)return;if(e.status===401){resetWorkspace();status('Workspace session expired.');$('persona').focus()}else message.textContent='Queue unavailable: '+e.message}
  }
  function renderDocument(doc){
   detail.replaceChildren();const r=doc.receipt,locked=doc.status!=='awaiting_review',fields=r.fields;
-  const title=panel(names[doc.dataset],badge(states[doc.status],doc.status==='verified_sample'?'good':doc.status==='needs_replacement'?'high':'warn'),el('p',r.format.toUpperCase()+' · page 1 · '+r.engine+' · confidence threshold '+r.threshold+'%'));
+  const title=panel(names[doc.dataset],badge(states[doc.status],['verified_sample','imported_sample'].includes(doc.status)?'good':doc.status==='needs_replacement'?'high':'warn'),el('p',r.format.toUpperCase()+' · page 1 · '+r.engine+' · confidence threshold '+r.threshold+'%'));
   const source=el('section',undefined,'panel ocr-source'),canvas=el('canvas');canvas.width=r.width;canvas.height=r.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Original sample scan with selected field highlighted');canvas.textContent='Scan preview requires canvas support.';
   const sourceStatus=el('p','Loading verified scan image…','muted');sourceStatus.setAttribute('role','status');source.append(el('h2','Original scan'),sourceStatus,canvas,el('p','Amber = low confidence; red = missing evidence; blue = selected field.','muted'),el('p','Original SHA-256: '+r.original_sha,'ocr-hash'),el('p','Normalized image SHA-256: '+r.image_sha,'ocr-hash'));
   const review=el('section',undefined,'panel ocr-fields');review.append(el('h2','Extracted fields'));
@@ -66,7 +80,8 @@ function ocrReviewView(mode){
   }
   reason.addEventListener('input',update);
   if(!locked)review.append(el('p','Low-confidence fields and changed values require a reason of at least 8 characters. Confirm each field manually.','muted'),submit,el('hr'),reasonLabel,reason,returnBtn);
-  if(doc.status==='verified_sample')review.append(el('p','Reviewed values are ready for a separate sample import step. '+doc.correction_count+' corrections recorded.'),el('p','Approval SHA-256: '+doc.approval_digest,'ocr-hash'),el('p','Sample reviewer: '+doc.actor,'muted'));
+  if(doc.status==='verified_sample'||doc.status==='imported_sample')review.append(el('p',(doc.imported?'Reviewed derivative imported and linked to reconciliation. ':'Reviewed values are ready for the approved-set import. ')+doc.correction_count+' corrections recorded.'),el('p','Approval SHA-256: '+doc.approval_digest,'ocr-hash'),el('p','Sample reviewer: '+doc.actor,'muted'));
+  if(doc.imported)review.append(el('p','Import batch: '+doc.imported.batch_id,'ocr-hash'));
   if(doc.status==='needs_replacement')review.append(el('p','Replacement requested: '+doc.return_reason),el('p','No replacement upload is enabled in this rehearsal.','muted'));
   detail.append(title,add(el('div',undefined,'ocr-split'),source,review));update();
   if(models[0])models[0].section.classList.add('ocr-selected');

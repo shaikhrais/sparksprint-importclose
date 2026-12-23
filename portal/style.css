@@ -29,3 +29,4 @@ a:focus-visible,[tabindex]:focus-visible{outline:3px solid #1c8c88;outline-offse
 .ocr-check input{width:18px;height:18px}
 .ocr-fields hr{border:0;border-top:1px solid #dce4eb;margin:20px 0}
 @media(max-width:900px){.ocr-split{grid-template-columns:1fr}.ocr-source{position:static}}
+.ocr-import-actions{margin:16px 0 4px}
