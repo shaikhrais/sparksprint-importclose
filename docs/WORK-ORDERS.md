@@ -1,9 +1,9 @@
 # Work order register — 2026-12-23
 | ID | Status | Evidence / gate |
 |---|---|---|
-| W01 source contracts & fixtures | LOCAL PASS | 16 datasets, all ten layers; 32 normalized source CSVs, 2 fictional tenants, 15 tests passing; repo remote creation unavailable through connector and CLI not authenticated. |
+| W01 source contracts & fixtures | LOCAL PASS | 16 datasets, all ten layers; 32 normalized source CSVs, 2 fictional tenants, 15 tests passing; private GitHub repo created with explicit owner approval; W01/W02 uploaded to main (verified 51 file blobs, remote commit 46441fb8cbca90758a8b7fbc4118a51ad02e363d). |
 | W02 secure data and role base | LOCAL PASS / STAGING PENDING | 11 additional SQLite/service tests pass; synthetic sessions only; production identity/MFA, deployment, backup restore and Cloudflare staging resource approval separate. |
-| W03 secure uploads/staging | OPEN | W02 local foundation then quarantine, size and MIME limits, safe parser, idempotent file hash and durable queue. |
+| W03 secure uploads/staging | LOCAL PASS / PRODUCTION GATES PENDING | 17 ingestion tests; 32 independent CSV uploads staged with roles, hash, duplicate, bounds, quarantine, retries, lease and restart. No real uploads, hosted scanner or provider feed. |
 | W04 mapping/extraction | OPEN | Requires W03; genuine authorized source formats not yet supplied. |
 | W05 supplier, PO, docs | OPEN | W04; pure versioned checks. |
 | W06 quality, logistics, warehouse | OPEN | W05; physical approvals remain human. |

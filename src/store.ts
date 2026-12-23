@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash,randomBytes} from 'node:crypto';
 import {SCHEMAS,validatePacket,type Dataset,type Packet} from './contract.ts';
+import {submitFixtureUpload,uploadStatus} from './ingestion.ts';
 type Role='customer_admin'|'analyst'|'warehouse'|'supplier'|'finance'|'customs_reviewer';
 type Reply={status:number,body:unknown};
 const finance=new Set(['statements','postings','broker_lines','ledger','payments','cost_policies','cost_components']);
@@ -9,8 +10,17 @@ const warehouse=new Set(['shipments','receipts','inspections']);
 const customs=new Set(['customs','documents','shipments']);
 const roleRead=(role:Role,dataset:Dataset)=>role==='customer_admin'||role==='analyst'||role==='finance'&&finance.has(dataset)||role==='warehouse'&&warehouse.has(dataset)||role==='customs_reviewer'&&customs.has(dataset);
 // Supplier row-level invite constraints are not implemented yet: role deliberately sees no records.
-export function openLocal():DatabaseSync{
- const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_foundation.sql',import.meta.url),'utf8'));return db;
+export function openLocal(path=':memory:'):DatabaseSync{
+ const db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');
+ const current=Number(db.prepare('PRAGMA user_version').get()?.user_version??0);
+ if(current>2){db.close();throw Error('unsupported database version');}
+ for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql']] as const){
+  if(current>=version)continue;
+  db.exec('BEGIN IMMEDIATE');
+  try{db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));db.exec('PRAGMA user_version='+version);db.exec('COMMIT')}
+  catch(e){db.exec('ROLLBACK');db.close();throw e}
+ }
+ return db;
 }
 export function seedSynthetic(db:DatabaseSync,packet:Packet,manifest:{tenant_id:string,fixture_only:boolean,files:{dataset:Dataset,filename:string,row_count:number,sha256:string,tenant_id:string}[]},readSource:(filename:string)=>Buffer){
  if(validatePacket(packet).length||manifest.tenant_id!==packet.tenant_id||!manifest.fixture_only||manifest.files.length!==Object.keys(SCHEMAS).length)throw Error('invalid synthetic fixture');
@@ -69,5 +79,12 @@ export function createLocalService(db:DatabaseSync){
   audit(tenant,session.user,'read_dataset',dataset,'allowed');
   return {status:200,body:{dataset,rows,fixture_only:true}};
  }
- return {issueFixtureSession,readRows,revoke:(token:string)=>sessions.delete(token)};
+ function actor(token:string){const s=sessions.get(token);return s&&s.expires>Date.now()?s.user:null}
+ function upload(token:string,tenant:string,request:Parameters<typeof submitFixtureUpload>[3],now=Date.now()):Reply{
+  const user=actor(token);return user?submitFixtureUpload(db,tenant,user,request,now):{status:401,body:{error:'unauthenticated'}};
+ }
+ function getUpload(token:string,tenant:string,id:string):Reply{
+  const user=actor(token);return user?uploadStatus(db,tenant,user,id):{status:401,body:{error:'unauthenticated'}};
+ }
+ return {issueFixtureSession,readRows,upload,getUpload,revoke:(token:string)=>sessions.delete(token)};
 }

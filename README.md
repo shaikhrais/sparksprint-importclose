@@ -18,7 +18,11 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - fixtures/expected.json: independent expected outcomes, later engine acceptance oracle
 - migrations/0001_foundation.sql: isolated SQLite schema, tenant-scoped keys and audit triggers
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
-- tests: local Node built-in test suite
+- migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
+- src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
+- tests: local Node built-in test suite (43 tests after W03)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
+
+W03 is a local synthetic CSV staging service only. It does not perform actual malware scanning, expose an upload endpoint or promote uploaded rows to canonical records. W04 handles mapping and typed validation; preserve no real documents in the repository.
