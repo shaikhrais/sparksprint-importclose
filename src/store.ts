@@ -15,8 +15,8 @@ const roleRead=(role:Role,dataset:Dataset)=>role==='customer_admin'||role==='ana
 export function openLocal(path=':memory:'):DatabaseSync{
  const db=new DatabaseSync(path);db.exec('PRAGMA foreign_keys=ON');
  const current=Number(db.prepare('PRAGMA user_version').get()?.user_version??0);
- if(current>5){db.close();throw Error('unsupported database version');}
- for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql'],[3,'0003_mapping.sql'],[4,'0004_reconciliation.sql'],[5,'0005_cost_audit.sql']] as const){
+ if(current>6){db.close();throw Error('unsupported database version');}
+ for(const [version,file] of [[1,'0001_foundation.sql'],[2,'0002_ingestion.sql'],[3,'0003_mapping.sql'],[4,'0004_reconciliation.sql'],[5,'0005_cost_audit.sql'],[6,'0006_portal_reviews.sql']] as const){
   if(current>=version)continue;
   db.exec('BEGIN IMMEDIATE');
   try{db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));if(version===3){

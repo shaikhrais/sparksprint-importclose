@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (116 tests after W08)
+- tests: local Node built-in test suite (123 tests after W09)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -36,3 +36,5 @@ W06 adds the separate operations reconciliation group for recorded inspection, w
 W07 adds customs metadata, duplicate broker fee, pass-through, statement, ledger and payment-reference reconciliation. No legal determinations or accounting writes. See docs/W07-CUSTOMS-FINANCE.md.
 
 W08 calculates explicit blocked/provisional/reviewed-input landed-cost estimates, verifies structured audit evidence and summarizes all ten layers from a shared snapshot. See docs/W08-COST-AUDIT.md.
+
+W09 integrates all ten service layers into the local synthetic customer and admin portal. Run `npm run portal` and open http://127.0.0.1:4173 (local machine only). API tests pass; browser visual QA remains pending. See docs/W09-PORTAL.md.

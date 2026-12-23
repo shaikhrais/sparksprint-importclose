@@ -1,0 +1,74 @@
+'use strict';
+const $=id=>document.getElementById(id);
+let data=null,view='overview',filter='all',busy=false;
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
+const add=(p,...nodes)=>{p.append(...nodes);return p};
+const badge=(s,kind='')=>el('span',s,'pill '+kind);
+const button=(text,fn,kind='secondary')=>{const b=el('button',text,kind);b.type='button';b.addEventListener('click',fn);return b};
+const panel=(title,...nodes)=>add(el('section',undefined,'panel'),el('h2',title),...nodes);
+const labels={evaluated_available_records:'Records checked',incomplete:'Needs evidence',not_evaluated:'Not evaluated',provisional:'Provisional',reviewed_inputs:'Reviewed inputs',blocked:'Blocked',needs_evidence:'Needs evidence',reviewed:'Reviewed (sample)',reopened:'Reopened',present_metadata:'Metadata present',review_required:'Review required'};
+const phrase=x=>labels[x]??String(x).replaceAll('_',' ');
+const money=(minor,currency='CAD')=>{if(minor===null||minor===undefined)return 'Unavailable';const raw=BigInt(minor),abs=raw<0n?-raw:raw;return currency+' '+(raw<0n?'-':'')+(abs/100n).toLocaleString('en-CA')+'.'+String(abs%100n).padStart(2,'0')};
+const num=x=>x===null||x===undefined?'Unknown':BigInt(x).toLocaleString('en-CA');
+const name=x=>data?.layers.find(l=>l[0]===x)?.[1]??x;
+const status=(msg='')=>$('status').textContent=msg;
+async function api(path,method='GET',payload){const r=await fetch(path,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();if(!r.ok)throw Error(phrase(j.error));return j}
+function setBusy(v){busy=v;$('switch').disabled=v;$('refresh').disabled=v;document.querySelectorAll('[data-action]').forEach(b=>b.disabled=v||b.dataset.disabled==='true')}
+async function task(fn){if(busy)return;setBusy(true);try{await fn()}catch(e){status('Action failed: '+e.message)}finally{setBusy(false)}}
+async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('mode').textContent=data.mode==='admin'?'ADMIN · SAMPLE PROCESSING':'CUSTOMER · SAMPLE REPORT';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Normalized sample data · as of '+data.as_of+' · no live connections';render()}
+const reports=()=>data.reports??[];
+const rollup=()=>reports().find(r=>r.rule_group==='cost_audit')?.outputs;
+const findings=()=>reports().flatMap(r=>r.findings.map(f=>({...f,run_id:r.run_id})));
+const review=f=>data.reviews.find(r=>r.run_id===f.run_id&&r.issue_id===f.issue_id)?.state??'candidate_review';
+const costRows=()=>rollup()?.landed_costs??[];
+function changeView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));render()}
+function metric(title,value,note){return add(el('article',undefined,'metric'),el('span',title),el('strong',value),el('small',note))}
+function table(headers,rows){const t=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>tr.append(el('th',h)));head.append(tr);t.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(item=>{const td=el('td');td.append(item instanceof Node?item:document.createTextNode(String(item??'—')));tr.append(td)});body.append(tr)});t.append(body);return add(el('div',undefined,'table-wrap'),t)}
+function layersList(){
+ const list=el('div',undefined,'layer-list'),summary=rollup()?.layer_summary??[];
+ for(const [id,label] of data.layers){const v=summary.find(x=>x.layer===id);const labelBtn=button(label,()=>{filter=id;changeView('issues')},'');list.append(add(el('div',undefined,'layer-row'),labelBtn,badge(v?phrase(v.state):'Not evaluated',v?.state==='evaluated_available_records'?'good':'warn'),el('span',v?.candidate_count??'—','count')))}
+ return list;
+}
+function processFlow(){const p=data.progress,steps=[['Receive files',p.staged+' / '+p.expected+' staged',p.staged===p.expected],['Map & validate',p.promoted+' / '+p.expected+' promoted',p.promoted===p.expected],['Reconcile','10 service layers',p.reported],['Review',findings().length+' review candidates',p.reported]];
+ return add(el('div',undefined,'flow'),...steps.map(([a,b,c])=>add(el('div',undefined,'step'+(c?' done':'')),el('b',a),el('small',b),badge(c?'Available':'Waiting',c?'good':''))))}
+function issueTable(items){if(!items.length)return el('p',data.progress.reported?'No candidate findings in this view. Missing evidence may still require review.':'No reconciliation has run yet.','empty');
+ return table(['Layer / candidate','Priority','Review status','Open'],items.map(f=>[add(el('div'),el('h3',f.title),el('span',f.rule_code+' · '+name(f.layer),'muted')),badge(f.severity==='high'?'High':'Review',f.severity==='high'?'high':'warn'),badge(review(f)==='candidate_review'?'Awaiting review':phrase(review(f)),review(f)==='reviewed'?'good':'warn'),button('View evidence',()=>openIssue(f))]))}
+function overview(){
+ const r=rollup(),c=costRows()[0],p=data.progress;const grid=add(el('div',undefined,'grid'),metric('Review candidates',r?.overall_candidate_count??'—','Not confirmed losses'),metric('Accepted units',c?num(c.accepted_qty):'—',c?.uom??'Recorded receipts'),metric('Landed cost',c?money(c.total_minor,c.currency):'—',c?phrase(c.state):'Awaiting data'),metric('Cost per accepted unit',c?money(c.unit_cost_minor,c.currency):'—','Rounded minor units'));
+ return add(el('div'),grid,add(el('div',undefined,'notice'),el('strong','Sample only. '),el('span','Costs and findings require verification; no guaranteed recovery.')),panel('Import reconciliation process',processFlow()),add(el('div',undefined,'split'),panel('Ten service layers',layersList()),panel('Priority review',issueTable(findings().filter(f=>f.severity==='high').slice(0,5)),button('View all candidates',()=>{filter='all';changeView('issues')}))),panel('Audit evidence',auditTable()));
+}
+function auditTable(){const a=rollup()?.audit_checks??[];return a.length?table(['Shipment','Evidence','Status'],a.map(r=>[r.shipment_id,phrase(r.kind),badge(phrase(r.state),r.state==='present_metadata'?'good':'warn')])):el('p','No audit checklist yet.','empty')}
+function issues(){const select=el('select');select.setAttribute('aria-label','Filter service layer');select.append(el('option','All layers'));select.firstChild.value='all';data.layers.forEach(([id,title])=>{const o=el('option',title);o.value=id;select.append(o)});select.value=filter;select.addEventListener('change',()=>{filter=select.value;render()});return panel('Review queue',add(el('div',undefined,'controls'),select),issueTable(findings().filter(f=>filter==='all'||f.layer===filter)))}
+function costs(){
+ const rows=costRows();if(!rows.length)return panel('Landed cost',el('p','No cost reports are available.','empty'));
+ return add(el('div'),...rows.map(c=>panel(c.shipment_id+' · '+c.sku,add(el('div',undefined,'grid'),metric('Cost state',phrase(c.state),'Not final valuation'),metric('Accepted units',num(c.accepted_qty),c.uom),metric('Recorded cost',money(c.total_minor,c.currency),'Policy-based estimate'),metric('Per accepted unit',money(c.unit_cost_minor,c.currency),'Rounded')),el('p',c.policy?'Policy '+c.policy.policy_id+' v'+c.policy.version+' · '+phrase(c.policy.tax_treatment)+' · '+(c.policy.approved?'Recorded approved':'Pending approval'):'No unique cost policy'),table(['Category','Source reference','Treatment','Recorded amount'],c.components.map(x=>[phrase(x.category),x.reference,badge(phrase(x.disposition)+' · '+phrase(x.review_status),x.review_status==='approved'?'good':'warn'),money(x.minor,x.currency)])),...(c.blocking_reasons.length?[add(el('div',undefined,'notice'),el('strong','Calculation blocked: '),el('span',c.blocking_reasons.map(phrase).join('; ')))]:[]),...(c.review_reasons.length?[el('p','Review: '+c.review_reasons.map(phrase).join('; '))]:[]))));
+}
+function process(){
+ const content=add(el('div'),panel('Source-to-report workflow',processFlow(),el('p','Only the bundled, fictional CSV sources are accepted. Real file uploads and provider access are disabled.')));
+ if(data.mode==='admin'){
+  const controls=el('div',undefined,'controls'),date=el('input');date.type='date';date.value=data.as_of;date.id='as-of';
+  const action=(label,path,payload,disabled=false)=>{const b=button(label,()=>task(async()=>{status('Processing sample records…');const result=await api(path,'POST',payload());await refresh();status(result.reused||result.duplicate?'Existing verified sample result reused.':'Sample workflow step completed.') }),'primary');b.dataset.action='true';b.dataset.disabled=String(disabled);b.disabled=disabled;return b};
+  controls.append(action('1. Stage 16 sample files','/api/stage',()=>({})),action('2. Approve mappings & promote','/api/promote',()=>({}),data.progress.staged!==data.progress.expected),add(el('label','Reconciliation as of'),date),action('3. Run reconciliation','/api/reconcile',()=>({as_of:date.value}),data.progress.promoted!==data.progress.expected));
+  content.append(panel('Admin processing controls',controls,el('p','These actions are restricted to the selected fictional tenant. Repeated requests reuse existing source records.'),table(['Source dataset','Parsing','Mapping','Digest'],data.sources.map(s=>[phrase(s.dataset),badge(phrase(s.job_state),s.job_state==='succeeded'?'good':'warn'),s.batch_id?'Promoted v'+s.mapping_version:'Waiting',String(s.sha256).slice(0,12)+'…']))));
+ }
+ return content;
+}
+function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else root.append(process())}
+async function openIssue(f){
+ $('detail-title').textContent=f.title;const body=$('detail-body');body.replaceChildren(el('p',f.condition),add(el('div',undefined,'notice'),el('strong','Recommended verification: '),el('span',f.action)));
+ if(f.nominal)body.append(el('p','Nominal candidate: '+money(f.nominal.minor_units,f.nominal.currency)+' · '+f.nominal.basis));
+ body.append(panel('Observed values',...Object.entries(f.observed).map(([k,v])=>add(el('div',undefined,'lineitem'),el('span',phrase(k)),el('strong',v)))));
+ const trace=panel('Linked source evidence');for(const e of f.evidence)trace.append(add(el('div',undefined,'evidence-row'),el('strong',phrase(e.dataset)+' · row '+e.source_row+' · revision '+e.revision),el('code',e.row_key+'\nSHA-256 '+e.source_sha256)));body.append(trace);
+ if(data.mode==='admin'){
+  const details=button('Load normalized source rows',async()=>{try{const r=await api('/api/evidence?run_id='+encodeURIComponent(f.run_id)+'&issue_id='+encodeURIComponent(f.issue_id));details.disabled=true;for(const e of r.evidence)trace.append(add(el('div',undefined,'evidence-row'),el('strong',phrase(e.dataset)),el('code',JSON.stringify(e.data,null,2))))}catch(e){trace.append(el('p','Evidence unavailable: '+e.message))}});
+  trace.append(details);
+  const reviewBox=panel('Admin sample review',el('p','Mark progress only. Candidate status and original amounts remain unchanged.'));
+  for(const state of ['needs_evidence','reviewed','reopened'])reviewBox.append(button(phrase(state),()=>task(async()=>{await api('/api/review','POST',{run_id:f.run_id,issue_id:f.issue_id,state});$('detail').close();await refresh();status('Review event recorded. Candidate remains unverified.')})));
+  body.append(reviewBox);
+ }
+ $('detail').showModal();
+}
+$('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');data=null;$('workspace').hidden=true;$('nav').hidden=true;$('welcome').hidden=false;$('content').replaceChildren();await api('/api/session','POST',{persona:$('persona').value});view='overview';filter='all';await refresh();changeView('overview');status('')}));
+$('refresh').addEventListener('click',()=>task(async()=>{await refresh();status('Report refreshed.')}));
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>changeView(b.dataset.view)));
+$('close').addEventListener('click',()=>$('detail').close());
