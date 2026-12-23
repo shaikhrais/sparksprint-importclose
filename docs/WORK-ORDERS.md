@@ -14,8 +14,8 @@ The original twelve work orders remain the fixed project scope. W13–W23 are co
 | W06 | Quality, freight/logistics and warehouse reconciliation | W04, W05 | W06 | Regression passed in W08.A; customer validation |
 | W07 | Customs and finance evidence reconciliation | W04–W06 | W07 | Regression passed in W08.A; human review, no filings/payments |
 | W08 | Landed cost, audit and cross-layer reconciliation | W05–W07 | W08 | **W08.A local pass**: deterministic reconciliation and mock connector edge-case regression, after W09 workflows |
-| W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A local pass** audit/operations and local recovery; **W09.B local pass** structured customer evidence request/reply; browser QA still pending |
-| W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A local pass**: final isolated qualification; real identity, hosting, privacy, recovery and security evidence require approval |
+| W09 | Customer/admin dashboard, API, exception tasks, exports and recurring jobs | W02, W04–W08 | W09, W17, W20–W23 | **W09.A local pass** audit/operations and local recovery; **W09.B local pass** structured customer evidence request/reply; hosted synthetic browser QA passed; manual accessibility pending |
+| W10 | Privacy, security, recovery, staging and release qualification | W01–W09 | W10, W13; W23 packaged rehearsal | **W10.A local pass**: final isolated qualification and hosted static synthetic preview; actual runtime hosting, identity, privacy, recovery and security evidence remain blocked |
 | W11 | Managed pilot onboarding, handover and customer acceptance | W01–W10 | W11 local rehearsal | **W11.A local pass**: final local handover/go-no-go; real pilot only after explicit approval |
 | W12 | Read-only data integrations, verified providers and operational rollout | W01–W11; mock adapters already available | W12 mock connectors | Provider/customer authority, actual schema qualification and commercial terms; no live integration without approval |
 
@@ -76,3 +76,9 @@ All six fixed local subtasks have completed their local scope. Real approval, da
 ### W10.A supplemental browser evidence (no new parent or subtask)
 
 [Hosted synthetic QA passed](https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51433705412) on `504b9899a5b4cbb7834a8a5d06afd2e29fddc516`: Chromium desktop and 320/390/768px navigation, keyboard and customer/admin isolation; 261/261 tests, 32 source hashes, and production denial confirmed. Historical local browser launch failure remains accurately recorded above; manual visual/assistive-technology and production release gates are not cleared.
+
+### W10 supplemental hosted static preview (no new parent or subtask)
+
+2026-12-23: owner authorized separate Cloudflare Pages staging with synthetic data. Cloudflare confirmed a successful direct upload of three static files from the portal UI and generated fixture API captures at remote main `4609d748ab562e85093815d1168eaf630e2469cd`. The hosted page was opened in Chromium: admin Northline (9 candidates, CAD 23,110.00), customer Northline (10 layers, admin jobs hidden; sample report receipt acknowledged), admin Maple Harbour (CAD 16,560.00), three normalized evidence rows on Northline, and a blocked data-stage mutation were verified. Desktop visual inspection was performed, not a new mobile or manual accessibility qualification.
+
+The uploaded package SHA-256 was `7b43cbd4e00a4a718ea195d330377d7e1df6fad11fc8979fb4a9016f895f4fcf` (index.html `9ec6528d46f44789c5b55bdd64389195425c84b63900cc05cac2a5f12101870c`). It is a static, read-only, non-index-requested sample; no actual backend, database, OCR worker, identity, upload, receipt change, provider connection or report download is hosted. The public demo, production ERP and all eight production gates are unchanged. The staging site is not authenticated and must never receive real data. No real pilot/provider/live deployment is approved.

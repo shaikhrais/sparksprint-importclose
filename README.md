@@ -75,7 +75,7 @@ W09.B adds [structured sample evidence requests and replies](docs/W09-B-EVIDENCE
 
 W08.A adds the [cross-layer and mock connector regression matrix](docs/W08-A-REGRESSION.md).
 
-W10.A completes [local release qualification](docs/W10-A-QUALIFICATION.md); actual browser and production gates remain blocked.
+W10.A completes [local release qualification](docs/W10-A-QUALIFICATION.md); hosted synthetic browser QA passed separately, while production gates remain blocked.
 
 W11.A completes the [synthetic customer/admin handover](docs/W11-A-HANDOVER.md). The original twelve work orders have completed their local scope; real pilot and integration admission remain denied.
 
@@ -84,3 +84,7 @@ W11.A completes the [synthetic customer/admin handover](docs/W11-A-HANDOVER.md).
 The [synthetic browser workflow](.github/workflows/fixture-browser-qa.yml) runs on a standard public-repository GitHub-hosted runner against its own loopback portal. It uses only generated fixtures, has read-only repository permission, and does not upload artifacts, deploy, connect to providers or access production. Actual run results are available in [GitHub Actions](https://github.com/shaikhrais/sparksprint-importclose/actions); a configured workflow is not evidence of a passing run. Manual accessibility acceptance and all real production gates remain separate. The npm package intentionally retains its private publishing flag.
 
 Verified [hosted synthetic browser and automated QA run 51433705412](https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51433705412) (2026-12-23): 261/261 tests and Chromium desktop/tablet/mobile workflow passed; actual production release, manual visual and assistive technology acceptance still blocked.
+
+### Owner-approved static Pages staging (2026-12-23)
+
+A separate Cloudflare Pages staging project now hosts only the existing portal UI with recorded fictional API responses. Four selectable sample workspaces are not real identities. Direct upload includes only the static HTML, restrictive response headers and robots exclusion; state changes, real file intake, real authentication, report downloads and network API connections remain disabled. Actual browser checks confirmed admin and customer views, 10 layers, both tenant sample totals, three normalized source evidence rows, a sample receipt and rejected mutation. This is not the Node/SQLite runtime, a secure authenticated staging deployment, a production release or a pilot. The existing public demo and Spark Sprint production ERP were not changed. See the W10 evidence in [WORK-ORDERS.md](docs/WORK-ORDERS.md).
