@@ -4,7 +4,7 @@ function ocrReviewView(mode){
  const names={invoices:'Commercial invoice',receipts:'Warehouse receipt',customs:'Customs accounting document'};
  const states={waiting_to_extract:'Waiting for OCR',awaiting_review:'Verification required',verified_sample:'Verified · ready for sample import',imported_sample:'Imported · reconciled',needs_replacement:'Replacement requested'};
  const root=el('div',undefined,'ocr-review'),queue=el('div',undefined,'ocr-queue'),actions=el('div',undefined,'ocr-import-actions'),detail=el('div'),reportHistory=el('div'),message=el('p','Loading document queue…','muted');
- message.setAttribute('role','status');root.append(panel('Document verification',el('p',mode==='admin'?'Check the actual sample scan against extracted text. Verify all three documents, then import the approved sample set and reconcile all ten service layers.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,actions,message),detail,reportHistory);
+ message.setAttribute('role','status');root.append(panel('Document verification',illustration('document-illustration.png','Illustrated sample document verification workstation','section-art'),el('p',mode==='admin'?'Check the actual sample scan against extracted text. Verify all three documents, then import the approved sample set and reconcile all ten service layers.':'Your document verification status. Original scans and review controls are restricted to the sample admin.'),queue,actions,message),detail,reportHistory);
  let selected=null;
  async function loadQueue(){
   try{const r=await api('/api/ocr/queue');if(!root.isConnected)return;queue.replaceChildren();

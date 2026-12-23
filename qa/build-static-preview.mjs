@@ -11,6 +11,7 @@ import {PROVIDERS,DATE} from '../src/connectors.ts';
 import {runConnectorRehearsal} from '../src/connector-rehearsal.ts';
 import {validateFixtureStorage} from '../src/fixture-storage.ts';
 import {createPreviewReplay} from './preview-replay.mjs';
+import {makeFixtureScan,prepareScan,getScanImage} from '../src/ocr-import.ts';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const outArg=process.argv[2];assert.ok(outArg&&process.argv.length===3,'Supply a fresh output directory');
 assert.notEqual(process.env.NODE_ENV,'production');
@@ -19,7 +20,8 @@ const hash=b=>createHash('sha256').update(b).digest('hex');
 const p=createPortal(false);
 await new Promise((resolve,reject)=>{p.server.once('error',reject);p.server.listen(0,'127.0.0.1',resolve)});
 const base='http://127.0.0.1:'+p.server.address().port;
-const cookies={},payload={asOf:DATE,phases:{},actions:{},integrations:{},sourceRows:{}};
+const cookies={},payload={asOf:DATE,phases:{},actions:{},integrations:{},sourceRows:{},scans:{}};
+const scanAssets=new Map();
 async function call(path,persona,body){
  const headers={Cookie:cookies[persona]??''};if(body!==undefined){headers.Origin=base;headers['Content-Type']='application/json'}
  const r=await fetch(base+path,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -56,6 +58,7 @@ try{
   const integration=rehearsal.results.find(r=>r.fixture===fixture);
   assert.ok(integration.source_hashes_verified&&integration.source_lineage_verified&&integration.tenant_isolation_verified&&integration.duplicate_uploads===16&&integration.duplicate_promotion&&integration.duplicate_runs);
   payload.integrations[suffix]={provider_families:integration.provider_families,source_files:integration.source_files,canonical_rows:integration.canonical_rows,pages:integration.pages,providers:Object.entries(PROVIDERS).map(([name,datasets])=>({name,datasets}))};
+  payload.scans[suffix]=['invoices','receipts','customs'].map(dataset=>{const scan=prepareScan(makeFixtureScan(fixture,dataset)),filename='sample-scan-'+suffix+'-'+dataset+'.png',bytes=getScanImage(scan);assert.equal(hash(bytes),scan.receipt.image_sha);scanAssets.set(filename,bytes);return {dataset,filename,fields:scan.receipt.fields.map(({label,text,confidence,state})=>({label,text,confidence,state})),imageSha:scan.receipt.image_sha};});
   payload.sourceRows[suffix]=Object.keys(SCHEMAS).map(dataset=>{const filename=dataset+'.csv';const parsed=parseCsv(readFileSync(join(root,'fixtures',fixture,filename)));return {dataset,filename,headers:parsed.headers,rows:parsed.rows}});
   let q=await call('/api/onboarding/propose',a,{expected_version:0});q=await call('/api/onboarding/authorize',c,{...scope(q),confirm:true});q=await call('/api/onboarding/accept',a,{...scope(q),confirm:true});
   phases.push(await snapshot(suffix));assert.equal(phases[0].admin['/api/dashboard'].progress.staged,0);
@@ -78,18 +81,20 @@ try{
 }finally{await p.close()}
 const read=f=>readFileSync(join(root,'portal',f),'utf8');
 const safe=JSON.stringify(payload).replaceAll('<','\\u003c').replaceAll('>','\\u003e').replaceAll('&','\\u0026');
-let html=read('index.html');
+let html=read('index.html').replace('<html lang="en">','<html lang="en" data-hosted-replay="true">');
 const replay='const replayPayload='+safe+';window.fetch=('+createPreviewReplay.toString()+')(replayPayload);document.addEventListener("click",e=>{const a=e.target.closest("a[href^=\\\'/api/\\\']");if(a){e.preventDefault();document.getElementById("status").textContent="Downloads are disabled in this hosted sample replay."}},true);';
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'";
 html=html.replace('<head>','<head><meta name="robots" content="noindex,nofollow,noarchive"><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
 html=html.replace('<link rel="stylesheet" href="/style.css">','<style>'+read('style.css')+'</style><script>'+replay+'</script>');
 html=html.replace(/<script src="\/[^"]+" defer><\/script>/g,'');
-const scripts=['ocr-review.js','exceptions.js','review-exports.js','reconciliation-jobs.js','onboarding.js','operations.js','evidence-requests.js','app.js'];
+const scripts=['ocr-review.js','exceptions.js','review-exports.js','reconciliation-jobs.js','onboarding.js','operations.js','evidence-requests.js','components.js','app.js'];
 html=html.replace('Local sample workspace','Hosted synthetic staging').replace('<main id="main" tabindex="-1">','<main id="main" tabindex="-1"><div class="notice"><strong>Hosted synthetic rehearsal. </strong>Try the sample data workflow and inspect mock integration evidence. All replay changes are temporary. No real authentication, data or provider connections.</div>');
 html=html.replace('</body>','<script>'+scripts.map(read).join('\n')+'\n'+readFileSync(join(root,'qa/preview-ui.js'),'utf8')+'\n$(\'persona\').value="admin-a";$(\'switch\').click();</script></body>');
 const headers="/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Cache-Control: no-store\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: "+csp+"; frame-ancestors 'none'\n";
 assert.ok(!/<script[^>]+src=/.test(html));assert.ok(!/<link[^>]+href=/.test(html));assert.ok(html.includes('Hosted synthetic rehearsal'));assert.ok(!Object.values(cookies).some(c=>html.includes(c)));
 mkdirSync(out,{mode:0o700});
 writeFileSync(join(out,'index.html'),html,{flag:'wx'});writeFileSync(join(out,'_headers'),headers,{flag:'wx'});writeFileSync(join(out,'robots.txt'),'User-agent: *\nDisallow: /\n',{flag:'wx'});
-for(const f of ['port-illustration.png','made-in-canada.webp'])copyFileSync(join(root,'portal',f),join(out,f));
-console.log(JSON.stringify({synthetic_only:true,out,files:['index.html','_headers','robots.txt','port-illustration.png','made-in-canada.webp'].map(name=>({name,sha256:hash(readFileSync(join(out,name)))})),phases:8,connectorFamilies:5,sourceFiles:32,canonicalRows:Object.values(payload.integrations).reduce((n,r)=>n+r.canonical_rows,0),liveConnections:false},null,2));
+const visualAssets=['port-illustration.png','made-in-canada.webp','document-illustration.png','integration-illustration.png'];
+for(const f of visualAssets)copyFileSync(join(root,'portal',f),join(out,f));
+for(const [f,b] of scanAssets)writeFileSync(join(out,f),b,{flag:'wx'});
+console.log(JSON.stringify({synthetic_only:true,out,files:['index.html','_headers','robots.txt',...visualAssets,...scanAssets.keys()].map(name=>({name,sha256:hash(readFileSync(join(out,name)))})),phases:8,connectorFamilies:5,sourceFiles:32,canonicalRows:Object.values(payload.integrations).reduce((n,r)=>n+r.canonical_rows,0),liveConnections:false},null,2));

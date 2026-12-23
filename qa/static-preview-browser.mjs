@@ -1,0 +1,56 @@
+// Actual Chromium QA of the generated isolated static bundle. No external URLs.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdtempSync,readFileSync,rmSync,readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {createServer} from 'node:http';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const temp=mkdtempSync(join(tmpdir(),'importclose-static-'));
+const path=join(temp,'preview');
+const built=spawnSync(process.execPath,['qa/build-static-preview.mjs',path],{encoding:'utf8',timeout:120000});
+assert.equal(built.status,0,built.stderr);
+const assets=new Set(readdirSync(path));
+const header=readFileSync(join(path,'_headers'),'utf8').split('\n').find(s=>s.includes('Content-Security-Policy:')).trim().split(': ').slice(1).join(': ');
+const server=createServer((req,res)=>{
+ const name=req.url==='/'?'index.html':req.url?.slice(1);if(!assets.has(name)||!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return}
+ res.writeHead(200,{'Content-Type':name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8','Content-Security-Policy':header});
+ res.end(readFileSync(join(path,name)));
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+const errors=[],external=[];
+const sizes=[[320,568],[360,800],[390,844],[414,896],[600,960],[768,1024],[820,1180],[1024,768],[1280,800],[1440,960],[1920,1080]];
+const views=['Overview','Evidence requests','Operations and activity','Customer onboarding','Service layers','Review queue','Exception tasks','Review reports','Reconciliation jobs','Document verification','Landed cost','Integrations','Data workflow'];
+const ready=async page=>page.waitForFunction(()=>document.querySelector('#workspace')&&!document.querySelector('#workspace').hidden&&!document.querySelector('#switch').disabled);
+const noOverflow=async(page,label)=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'horizontal overflow '+label)};
+const nav=async(page,label)=>{await page.getByRole('button',{name:label,exact:true}).click();await page.waitForFunction(()=>document.querySelector('#content').children.length>0);};
+try{
+ for(const [width,height] of sizes){
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:width<=600,hasTouch:width<=850});
+  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(new URL(route.request().url()).origin===base)return route.continue();external.push(route.request().url());return route.abort()});
+  try{
+   await page.goto(base);await ready(page);await page.getByText('CAD 23,110.00',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.port-art')?.naturalWidth===900);
+   for(const view of views){
+    await nav(page,view);
+    if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);}
+    if(view==='Integrations'){await page.locator('.integration-card').last().waitFor();assert.equal(await page.locator('.integration-card').count(),5);await page.waitForFunction(()=>document.querySelector('.support-art')?.naturalWidth===900)}
+    if(view==='Data workflow'){await page.getByLabel('Select a sample source dataset').waitFor();assert.equal(await page.locator('.sample-drop-zone').count(),1);}
+    if(view==='Exception tasks'){await page.locator('.kanban-lane').first().waitFor();}
+    if(view==='Operations and activity'){await page.locator('.audit-timeline').waitFor();}
+    if(view==='Review queue'){await page.getByLabel('Search sample candidates').fill('freight');assert.ok((await page.locator('.table-wrap tbody tr').count())>0);await page.getByLabel('Search sample candidates').fill('no-such-candidate');await page.getByText('0 matching review candidates',{exact:true}).waitFor();}
+    await noOverflow(page,width+'x'+height+' admin '+view);
+   }
+   // Both roles; customer has no raw scans or stage/reset actions.
+   await page.locator('#persona').selectOption('customer-b');await page.locator('#switch').click();await ready(page);await page.getByText('CAD 16,560.00',{exact:true}).waitFor();
+   for(const view of views.filter(v=>v!=='Reconciliation jobs')){await nav(page,view);if(view==='Integrations')await page.locator('.integration-card').last().waitFor();if(view==='Document verification')assert.equal(await page.locator('.sample-scan').count(),0);await noOverflow(page,width+'x'+height+' customer '+view)}
+   assert.equal(await page.locator('.sample-drop-zone').count(),0);
+   if(width<=850){const menu=page.locator('#nav-toggle');await menu.click();assert.equal(await page.locator('#nav').isVisible(),false);await menu.click();assert.equal(await page.locator('#nav').isVisible(),true)}
+   console.log('PASS static admin/customer '+width+'x'+height+' all navigation, component checks and no page overflow');
+  }finally{await page.close()}
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log('PASS '+sizes.length+' viewport sizes, 25 role/page combinations each; no external requests or browser errors.');
+}finally{await browser.close();await new Promise(resolve=>server.close(resolve));rmSync(temp,{recursive:true,force:true})}

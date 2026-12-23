@@ -17,6 +17,7 @@ export function createPreviewReplay(payload){
   if(!persona)return deny('Open a sample workspace',401);
   const tenant=persona.slice(-1),role=persona.split('-')[0],phase=phases[tenant];
   if(path==='/preview/integrations'&&method==='GET')return reply(payload.integrations[tenant]);
+  if(path==='/preview/scans'&&method==='GET')return role==='admin'?reply(payload.scans?.[tenant]??[]):deny('Sample admin only');
   if(path==='/preview/sources'&&method==='GET')return role==='admin'?reply(payload.sourceRows[tenant]):deny('Sample admin only');
   if(path==='/preview/reset'&&method==='POST'){
    if(role!=='admin')return deny('Sample admin only');
