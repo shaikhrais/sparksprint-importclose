@@ -117,7 +117,7 @@ try{
  await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('approved locally'));
  await desktop.getByRole('link',{name:'Evidence package ZIP',exact:true}).waitFor();
  await noOverflow(desktop);await snapshot(desktop,'admin-review-export.png');
- await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
+ await open(desktop,'customer-a');assert.equal(await desktop.locator('#jobs-nav').isVisible(),false);await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
  await desktop.getByRole('button',{name:'Review reports',exact:true}).click();
  await desktop.getByRole('link',{name:'Evidence package ZIP',exact:true}).waitFor();
  assert.equal(await desktop.getByRole('button',{name:'Approve release for customer'}).count(),0);
@@ -132,6 +132,14 @@ try{
  await desktop.getByRole('button',{name:'Close workspace'}).click();await desktop.locator('#welcome').waitFor();assert.equal(await desktop.locator('#content').textContent(),'');assert.equal(await desktop.evaluate(async()=> (await fetch('/api/dashboard')).status),401);
  await open(desktop,'admin-b');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();
  await step(desktop,'1. Stage 16 sample files','/api/stage');await step(desktop,'2. Approve mappings & promote','/api/promote');await step(desktop,'3. Run reconciliation','/api/reconcile');
+ await desktop.getByRole('button',{name:'Reconciliation jobs',exact:true}).click();
+ await desktop.getByRole('button',{name:'Queue reconciliation',exact:true}).click();
+ await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('Sample job queued'));
+ await desktop.getByRole('button',{name:'Process one due job',exact:true}).click();
+ await desktop.getByText('0 candidate findings · No report or exception writes retained',{exact:true}).waitFor();
+ await desktop.getByRole('button',{name:'View attempts',exact:true}).click();
+ await desktop.getByRole('cell',{name:'succeeded',exact:true}).waitFor();
+ await noOverflow(desktop);await snapshot(desktop,'reconciliation-jobs.png');
  for(const width of [320,390,768]){
   const mobile=await watch(await browser.newPage({viewport:{width,height:844},isMobile:width<768,deviceScaleFactor:1,hasTouch:width<768}));
   try{
@@ -142,5 +150,5 @@ try{
   }finally{await mobile.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, approved review exports and customer receipt, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, versioned atomic intake, exception task workflow, approved review exports and customer receipt, local reconciliation jobs, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
 }finally{await browser.close();if(p)await p.close()}

@@ -30,7 +30,7 @@
     {
       "id": "production-security-recovery",
       "status": "blocked",
-      "evidence": "W10 local backup/restore and rate controls, W18 local durable journal and rollback/restore tests, W19 local version migration, publication-link rollback and restart checks; W20 local exception journal, scoped reviewer queues, draft-only notifications and atomic publication checks; W21 local approved redacted snapshots, integrity-checked downloads, customer receipt and backup/restore. Independent security review, production restore drill, encryption/host access controls, load tests and operational runbook exercise pending."
+      "evidence": "W10 local backup/restore and rate controls, W18 local durable journal and rollback/restore tests, W19 local version migration, publication-link rollback and restart checks; W20 local exception journal, scoped reviewer queues, draft-only notifications and atomic publication checks; W21 local approved redacted snapshots, integrity-checked downloads, customer receipt and backup/restore; W22 local leased reconciliation jobs, rollback, bounded retry, restart and schedule controls. Independent security review, production restore drill, encryption/host access controls, load tests and operational runbook exercise pending."
     },
     {
       "id": "customer-pilot",

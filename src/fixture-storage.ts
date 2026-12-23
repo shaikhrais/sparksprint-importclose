@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {openLocal} from './store.ts';
 import {validateExceptionStorage,syncExceptionPublication} from './exceptions.ts';
+import {validateReconciliationJobStorage} from './reconciliation-jobs.ts';
 import {validateReviewExportStorage} from './review-exports.ts';
 import {validateOCRStorage} from './ocr-review.ts';
 import {SCHEMAS,canonicalKey,type Packet,type Dataset,type Row} from './contract.ts';
@@ -30,6 +31,7 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  const approvedOCR=validateOCRStorage(db,strictOCR);
  validateExceptionStorage(db,strictOCR);
  validateReviewExportStorage(db);
+ validateReconciliationJobStorage(db);
  const allowed=new Map<string,{sha:string,packet:Packet}>();
  for(const [tenant,name] of Object.entries(FIXTURES)){
   const dir=new URL('../fixtures/'+name+'/',import.meta.url),packet=JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')) as Packet;

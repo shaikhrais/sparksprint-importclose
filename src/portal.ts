@@ -13,6 +13,7 @@ import type {MappingSpec,Selection} from './mapping.ts';
 import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
 import {syncExceptionPublication,exceptionQueue,changeException,exceptionHistory,draftReminders,acknowledgeDraft,ExceptionError} from './exceptions.ts';
 import {reviewExportList,reviewExportPreview,releaseReviewExport,reviewExportItem,reviewExportDownload,acknowledgeReviewExport,ReviewExportError} from './review-exports.ts';
+import {createReconciliationJobs,JobError,JobBlocked} from './reconciliation-jobs.ts';
 import type {Finding} from './rules/procurement.ts';
 const DATASETS=Object.keys(SCHEMAS) as Dataset[];
 const DEMO_DATE='2026-12-23';
@@ -27,7 +28,7 @@ type Session={persona:Persona,token:string,expires:number};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
- '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/review-exports.js':['review-exports.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
+ '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/review-exports.js':['review-exports.js','text/javascript; charset=utf-8'],'/reconciliation-jobs.js':['reconciliation-jobs.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
 };
 class PortalError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireReply(r:{status:number,body:unknown},allowed:number[]){if(!allowed.includes(r.status))throw new PortalError(r.status,String(obj(r.body).error??'FIXTURE_TASK_FAILED'));return obj(r.body)}
@@ -44,8 +45,10 @@ async function body(req:IncomingMessage,max=2048):Promise<Dict>{
  try{const j=JSON.parse(bytes.toString('utf8'));if(!j||typeof j!=='object'||Array.isArray(j))throw Error();return j}catch{throw new PortalError(400,'INVALID_JSON')}
 }
 const exact=(o:Dict,keys:string[])=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
-export function createPortal(preload=true,storageDir?:string){
+export function createPortal(preload=true,storageDir?:string,options:{scheduler?:boolean,jobClock?:()=>number,pollMs?:number}={}){
  if(process.env.NODE_ENV==='production')throw Error('Synthetic portal cannot start in production mode');
+ if(options.scheduler&&!storageDir)throw Error('Local scheduler requires persistent fixture storage');
+ if(options.pollMs!==undefined&&(!Number.isInteger(options.pollMs)||options.pollMs<50||options.pollMs>60000))throw Error('Invalid fixture poll interval');
  const db=storageDir?openFixtureDatabase(storageDir):openLocal(),service=createLocalService(db);
  if(!db.prepare('SELECT 1 FROM tenants LIMIT 1').get()){
   loadFixtures(db,false);
@@ -175,6 +178,16 @@ export function createPortal(preload=true,storageDir?:string){
 
   });
  }
+ const jobs=createReconciliationJobs(db,(tenant,user,asOf)=>{
+  const p=[PERSONAS['admin-a'],PERSONAS['admin-b']].find(p=>p.tenant===tenant&&p.user===user);
+  if(!p)throw new JobBlocked('AUTHORIZATION_REVOKED');
+  let token:string;try{token=service.issueFixtureSession(user)}catch{throw new JobBlocked('AUTHORIZATION_REVOKED')}
+  try{
+   const r=reconcile({persona:p,token,expires:Date.now()+3600000},asOf);
+   return {candidate_count:r.candidate_count,publication_id:publication(tenant)?.id??null};
+  }catch(e){if(e instanceof PortalError&&e.message==='PROMOTE_SAMPLE_FILES_FIRST')throw new JobBlocked('SOURCE_NOT_READY');throw e}
+  finally{service.revoke(token)}
+ },options.jobClock??Date.now);
  if(preload)for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']]){
   const token=service.issueFixtureSession(p.user),s={persona:p,token,expires:Date.now()+3600000};try{if(!publication(p.tenant)){stage(s);promote(s);reconcile(s,DEMO_DATE)}}finally{service.revoke(token)}
  }
@@ -243,6 +256,23 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,acknowledgeReviewExport(db,s.persona.tenant,s.persona.user,b.export_id,b.snapshot_sha256));return;
    }
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(method==='GET'&&path==='/api/jobs'){
+    if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,{...jobs.list(s.persona.tenant,s.persona.user),automatic_worker:!!options.scheduler});return;
+   }
+   if(method==='GET'&&path==='/api/jobs/history'){
+    const id=url.searchParams.get('id');if([...url.searchParams.keys()].length!==1||!id||!/^\d{1,12}$/.test(id))throw new PortalError(400,'INVALID_JOB_QUERY');
+    send(res,200,jobs.timeline(s.persona.tenant,s.persona.user,Number(id)));return;
+   }
+   if(method==='POST'&&['/api/jobs/enqueue','/api/jobs/schedule','/api/jobs/tick','/api/jobs/cancel','/api/jobs/retry'].includes(path)){
+    throttle(s.key+':action',20);const b=await body(req);active();const t=s.persona.tenant,a=s.persona.user;
+    if(path.endsWith('/enqueue')&&exact(b,['request_id','mode','as_of','due_ms'])){send(res,200,jobs.enqueue(t,a,b));return;}
+    if(path.endsWith('/schedule')&&exact(b,['expected_version','enabled','mode','interval_minutes','first_due_ms'])){send(res,200,jobs.configure(t,a,b));return;}
+    if(path.endsWith('/tick')&&exact(b,[])){send(res,200,jobs.tick(t,a));return;}
+    if((path.endsWith('/cancel')||path.endsWith('/retry'))&&exact(b,['job_id','expected_version'])){send(res,200,jobs.control(t,a,b.job_id,b.expected_version,path.endsWith('/cancel')?'cancel':'retry'));return;}
+    throw new PortalError(400,'UNEXPECTED_FIELDS');
+   }
+
    if(method==='GET'&&path==='/api/review-exports/preview'){
     if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,reviewExportPreview(db,s.persona.tenant,s.persona.user));return;
@@ -315,13 +345,17 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,{review_state:b.state,candidate_status:'candidate_review'});return;
    }
    throw new PortalError(404,'NOT_FOUND');
-  }catch(e){if(!res.headersSent)send(res,e instanceof ReviewExportError?e.status:e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof ReviewExportError||e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
+  }catch(e){if(!res.headersSent)send(res,e instanceof JobError?e.status:e instanceof ReviewExportError?e.status:e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof JobError||e instanceof ReviewExportError||e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
  });
  server.requestTimeout=10000;server.headersTimeout=5000;server.maxHeadersCount=40;server.maxConnections=32;server.maxRequestsPerSocket=100;
- return {server,db,close:async()=>{await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));db.close()}};
+ // Explicit local opt-in only. Each poll handles one due job per fixture tenant.
+ const timer=options.scheduler?setInterval(()=>{for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']])try{jobs.tick(p.tenant,p.user)}catch(e){if(!(e instanceof JobError&&e.status===403))console.error('LOCAL_RECONCILIATION_TICK_FAILED')}},options.pollMs??5000):undefined;
+ timer?.unref();
+ return {server,db,jobs,close:async()=>{if(timer)clearInterval(timer);await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));db.close()}};
+
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
- const portal=createPortal(!process.argv.includes('--empty'),process.argv.includes('--persistent')?resolve('private-data'):undefined),port=Number(process.env.PORT??4173);
+ const portal=createPortal(!process.argv.includes('--empty'),process.argv.includes('--persistent')?resolve('private-data'):undefined,{scheduler:process.argv.includes('--scheduler')}),port=Number(process.env.PORT??4173);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local port');
  portal.server.listen(port,'127.0.0.1',()=>console.log('Synthetic ImportClose portal: http://127.0.0.1:'+port));
 }

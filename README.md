@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (224 tests after W21)
+- tests: local Node built-in test suite (231 tests after W22)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -62,3 +62,5 @@ W19 adds one controlled revised scan version per sample dataset and tenant. The 
 W20 adds a durable tenant-scoped exception task journal, fictional reviewer queues, versioned review status, elapsed-hour targets and local notification drafts. Changes to published evidence reopen tasks without rewriting reports; absent findings are not confirmed recoveries. No external delivery; see [W20](docs/W20-EXCEPTIONS.md).
 
 W21 adds explicit local approval of customer-facing review snapshots, 10-layer summaries, provisional landed-cost results, source digest/row/revision references, printable HTML, exact evidence JSON and a checksum-verified ZIP. Customer receipts acknowledge receipt only. No external delivery or raw source files. See [W21](docs/W21-REVIEW-EXPORTS.md).
+
+W22 adds durable one-time/recurring local reconciliation jobs, pinned canonical source fingerprints, dry run rollback, sample publication, leases and bounded recovery retries. Default manual mode; run `npm run portal -- --persistent --scheduler` to opt in to the synthetic local worker while it is open. No automated customer release or provider access. See [W22](docs/W22-RECONCILIATION-JOBS.md).
