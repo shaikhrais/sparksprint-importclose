@@ -2,13 +2,45 @@
   "scope": "ImportClose Canada synthetic engineering only",
   "reviewed_on": "2026-12-23",
   "gates": [
-    {"id":"browser-accessibility","status":"blocked","evidence":"Real Chromium desktop/mobile workflow, keyboard and accessibility checks not yet run; browser executable unavailable."},
-    {"id":"identity-and-access","status":"blocked","evidence":"Real identity provider, MFA, invitation, tenant-role provisioning and delegated access approval not configured."},
-    {"id":"hosting-and-secrets","status":"blocked","evidence":"Isolated staging infrastructure, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed."},
-    {"id":"privacy-and-contract","status":"blocked","evidence":"Customer-specific data inventory, consent/authority, agreements, retention and deletion/hold schedules, residency and incident responsibilities require approval."},
-    {"id":"source-formats","status":"blocked","evidence":"Only bundled normalized CSVs accepted; actual customer CSV formats, PDF/XLSX/OCR, scanner and extraction verification not qualified."},
-    {"id":"production-security-recovery","status":"blocked","evidence":"Local backup/restore and rate controls tested; independent security review, production restore drill, load tests and operational runbook exercise pending."},
-    {"id":"customer-pilot","status":"blocked","evidence":"No consented customer, approved sample transfer, acceptance or commercial terms."},
-    {"id":"external-integrations","status":"blocked","evidence":"No customer/provider authorization, commercial terms or credential/route review."}
+    {
+      "id": "browser-accessibility",
+      "status": "blocked",
+      "evidence": "Real Chromium desktop/mobile workflow, keyboard and accessibility checks not yet run; browser executable unavailable."
+    },
+    {
+      "id": "identity-and-access",
+      "status": "blocked",
+      "evidence": "Real identity provider, MFA, invitation, tenant-role provisioning and delegated access approval not configured."
+    },
+    {
+      "id": "hosting-and-secrets",
+      "status": "blocked",
+      "evidence": "Isolated staging infrastructure, HTTPS, encrypted storage/backups, secret manager, monitoring and operational access not approved or deployed."
+    },
+    {
+      "id": "privacy-and-contract",
+      "status": "blocked",
+      "evidence": "Customer-specific data inventory, consent/authority, agreements, retention and deletion/hold schedules, residency and incident responsibilities require approval."
+    },
+    {
+      "id": "source-formats",
+      "status": "blocked",
+      "evidence": "Only bundled normalized CSVs accepted; actual customer CSV formats, PDF/XLSX/OCR, scanner and extraction verification not qualified."
+    },
+    {
+      "id": "production-security-recovery",
+      "status": "blocked",
+      "evidence": "Local backup/restore and rate controls tested; independent security review, production restore drill, load tests and operational runbook exercise pending."
+    },
+    {
+      "id": "customer-pilot",
+      "status": "blocked",
+      "evidence": "Two synthetic consent-gated rehearsals passed; no real customer authority, approved sample transfer, actual acceptance or commercial terms."
+    },
+    {
+      "id": "external-integrations",
+      "status": "blocked",
+      "evidence": "No customer/provider authorization, commercial terms or credential/route review."
+    }
   ]
 }
