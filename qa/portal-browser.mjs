@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {createPortal} from '../src/portal.ts';
+import {makeFixtureScan,prepareScan,fixtureReviewerDecisions} from '../src/ocr-import.ts';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
 let p;
@@ -41,7 +42,28 @@ try{
  await first.click();const load=dialog.getByRole('button',{name:'Load normalized source rows'});const evidenceResponse=desktop.waitForResponse(r=>new URL(r.url()).pathname==='/api/evidence');await load.click();assert.equal((await evidenceResponse).status(),200);
  await dialog.locator('.evidence-row code').filter({hasText:'{'}).first().waitFor();await snapshot(desktop,'admin-evidence.png');
  await dialog.getByRole('button',{name:'Reviewed (sample)',exact:true}).click();await desktop.waitForFunction(()=>document.getElementById('status').textContent.includes('Review event recorded'));await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();
+ // W17 actual OCR image and manual-confirmation UI; only the QA driver knows fixture truth.
+ await desktop.getByRole('button',{name:'Document verification',exact:true}).click();
+ await desktop.getByRole('button',{name:'Extract Commercial invoice',exact:true}).click();
+ await desktop.getByText('Digest-verified normalized source image',{exact:true}).waitFor();
+ assert.equal(await desktop.getByRole('button',{name:'Approve verified sample'}).isDisabled(),true);
+ assert.equal(await desktop.locator('.ocr-check input:checked').count(),0);
+ assert.equal(await desktop.locator('canvas').evaluate(c=>c.width===1600&&c.height===1400),true);
+ const decisions=fixtureReviewerDecisions('exception',prepareScan(makeFixtureScan('exception','invoices')));
+ for(const d of decisions){
+  await desktop.locator('#ocr-'+d.field).fill(d.value);
+  await desktop.locator('#ocr-'+d.field+'-reason').fill(d.reason);
+  await desktop.locator('#ocr-'+d.field+'-checked').check();
+ }
+ assert.equal(await desktop.getByRole('button',{name:'Approve verified sample'}).isEnabled(),true);
+ await desktop.getByRole('button',{name:'Highlight INVOICE ID',exact:true}).click();
+ assert.equal(await desktop.locator('.ocr-selected').count(),1);
+ await noOverflow(desktop);await snapshot(desktop,'admin-ocr-before.png');
+ await desktop.getByRole('button',{name:'Approve verified sample'}).click();
+ await desktop.getByText('Sample reviewer: PORTAL_ADMIN_A',{exact:true}).waitFor();
+ await desktop.waitForFunction(()=>!document.getElementById('switch').disabled);await snapshot(desktop,'admin-ocr-verified.png');
  await open(desktop,'customer-a');await desktop.getByRole('button',{name:'Review queue',exact:true}).click();await desktop.getByText('Reviewed (sample)',{exact:true}).waitFor();await first.click();assert.equal(await dialog.getByRole('button',{name:'Load normalized source rows'}).count(),0);await desktop.keyboard.press('Escape');
+ await desktop.getByRole('button',{name:'Document verification',exact:true}).click();await desktop.getByText('Verified · ready for sample import',{exact:true}).waitFor();assert.equal(await desktop.locator('canvas').count(),0);assert.equal(await desktop.locator('.ocr-check').count(),0);
  await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();assert.equal(await desktop.getByRole('button',{name:'1. Stage 16 sample files'}).count(),0);
  await desktop.getByRole('button',{name:'Close workspace'}).click();await desktop.locator('#welcome').waitFor();assert.equal(await desktop.locator('#content').textContent(),'');assert.equal(await desktop.evaluate(async()=> (await fetch('/api/dashboard')).status),401);
  await open(desktop,'admin-b');await desktop.getByRole('button',{name:'Data workflow',exact:true}).click();
@@ -51,10 +73,10 @@ try{
   try{
    await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
    await noOverflow(mobile);await snapshot(mobile,'customer-'+width+'.png');
-   for(const nav of ['Service layers','Review queue','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
+   for(const nav of ['Service layers','Review queue','Document verification','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
    await mobile.getByRole('button',{name:'Close workspace'}).click();await mobile.locator('#welcome').waitFor();assert.equal(await mobile.locator('#content').textContent(),'');
   }finally{await mobile.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
+ console.log('PASS: Chromium desktop admin workflow, evidence and keyboard focus, OCR manual field review, same-tenant read-only customer, logout, clean tenant 320/390/768px navigation and no horizontal page overflow; no external requests. Manual visual and assistive-technology review still required.');
 }finally{await browser.close();if(p)await p.close()}

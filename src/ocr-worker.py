@@ -172,6 +172,9 @@ def main():
         return generate(dataset, fmt, req["values"])
     if op == "extract" and set(req) == {"fixture_only", "dataset", "op", "format", "base64"}:
         return ocr(dataset, fmt, base64.b64decode(req["base64"], validate=True))
+    if op == "preview" and set(req) == {"fixture_only", "dataset", "op", "format", "base64"}:
+        normalized = png_bytes(image_from_raw(base64.b64decode(req["base64"], validate=True), fmt))
+        return {"base64": base64.b64encode(normalized).decode("ascii"), "image_sha": hashlib.sha256(normalized).hexdigest(), "width": WIDTH, "height": HEIGHT}
     fail("OCR_UNSUPPORTED_REQUEST")
 try:
     print(json.dumps({"ok": True, **main()}, ensure_ascii=True))

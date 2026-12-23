@@ -8,6 +8,7 @@ import {SCHEMAS,LAYERS,validCell,type Dataset} from './contract.ts';
 import {openLocal,loadFixtures,createLocalService} from './store.ts';
 import {runNext} from './ingestion.ts';
 import type {MappingSpec,Selection} from './mapping.ts';
+import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
 import type {Finding} from './rules/procurement.ts';
 const DATASETS=Object.keys(SCHEMAS) as Dataset[];
 const DEMO_DATE='2026-12-23';
@@ -22,18 +23,18 @@ type Session={persona:Persona,token:string,expires:number};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
- '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
+ '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
 };
 class PortalError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireReply(r:{status:number,body:unknown},allowed:number[]){if(!allowed.includes(r.status))throw new PortalError(r.status,String(obj(r.body).error??'FIXTURE_TASK_FAILED'));return obj(r.body)}
 const secureHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Cross-Origin-Resource-Policy':'same-origin','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 function send(res:ServerResponse,status:number,data:unknown,headers:Record<string,string>={}){res.writeHead(status,{...secureHeaders,'Content-Type':'application/json; charset=utf-8',...headers});res.end(JSON.stringify(data))}
-async function body(req:IncomingMessage):Promise<Dict>{
+async function body(req:IncomingMessage,max=2048):Promise<Dict>{
  if(req.headers['content-type']!=='application/json')throw new PortalError(415,'JSON_REQUIRED');
- const length=req.headers['content-length'];if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>2048))throw new PortalError(413,'BODY_LIMIT');
+ const length=req.headers['content-length'];if(length!==undefined&&(!/^\d+$/.test(length)||Number(length)>max))throw new PortalError(413,'BODY_LIMIT');
  const bytes=await new Promise<Buffer>((resolve,reject)=>{
   let size=0;const chunks:Buffer[]=[];
-  req.on('data',(c:Buffer)=>{const b=Buffer.from(c);size+=b.length;if(size>2048){req.pause();reject(new PortalError(413,'BODY_LIMIT'));return;}chunks.push(b)});
+  req.on('data',(c:Buffer)=>{const b=Buffer.from(c);size+=b.length;if(size>max){req.pause();reject(new PortalError(413,'BODY_LIMIT'));return;}chunks.push(b)});
   req.once('end',()=>resolve(Buffer.concat(chunks)));req.once('aborted',()=>reject(new PortalError(400,'REQUEST_ABORTED')));req.once('error',()=>reject(new PortalError(400,'REQUEST_ERROR')));
  });
  try{const j=JSON.parse(bytes.toString('utf8'));if(!j||typeof j!=='object'||Array.isArray(j))throw Error();return j}catch{throw new PortalError(400,'INVALID_JSON')}
@@ -49,6 +50,7 @@ export function createPortal(preload=true,storageDir?:string){
    db.exec('INSERT INTO portal_fixture_instance VALUES(1,1);COMMIT');
   }catch(e){db.exec('ROLLBACK');db.close();throw e;}
  }
+ const ocr=createOCRReviewQueue();
  const sessions=new Map<string,Session>(),limits=new Map<string,{start:number,count:number}>();
  const throttle=(key:string,max:number)=>{
   const now=Date.now();let w=limits.get(key);if(!w||now-w.start>=60000){w={start:now,count:0};limits.set(key,w);}
@@ -144,7 +146,22 @@ export function createPortal(preload=true,storageDir?:string){
    const active=()=>{if(currentSession(req)?.key!==s.key)throw new PortalError(401,'SIGN_IN_TO_FIXTURE')};
    if(method==='GET'&&path==='/api/dashboard'){send(res,200,dashboard(s));return;}
    if(method==='POST'&&path==='/api/logout'){const b=await body(req);if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
+   if(method==='GET'&&path==='/api/ocr/queue'){send(res,200,ocr.queue(s.persona.tenant));return;}
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(method==='GET'&&['/api/ocr/document','/api/ocr/image'].includes(path)){
+    const keys=[...url.searchParams.keys()];if(keys.length!==2||!keys.includes('dataset')||!keys.includes('digest'))throw new PortalError(400,'UNEXPECTED_FIELDS');
+    const args=[s.persona.tenant,s.persona.user,url.searchParams.get('dataset'),url.searchParams.get('digest')] as const;
+    if(path.endsWith('/image')){const bytes=ocr.image(...args);res.writeHead(200,{...secureHeaders,'Content-Type':'image/png','Content-Length':String(bytes.length)});res.end(bytes);return;}
+    send(res,200,ocr.document(...args));return;
+   }
+   if(method==='POST'&&['/api/ocr/prepare','/api/ocr/review','/api/ocr/return'].includes(path)){
+    throttle(s.key+':action',20);const b=await body(req,path==='/api/ocr/review'?8192:2048);active();
+    const args=[s.persona.tenant,s.persona.user,b.dataset] as const;
+    if(path.endsWith('/prepare')&&exact(b,['dataset'])){send(res,200,ocr.prepare(...args));return;}
+    if(path.endsWith('/review')&&exact(b,['dataset','digest','decisions'])){send(res,200,ocr.verify(...args,b.digest,b.decisions));return;}
+    if(path.endsWith('/return')&&exact(b,['dataset','digest','reason'])){send(res,200,ocr.requestReplacement(...args,b.digest,b.reason));return;}
+    throw new PortalError(400,'UNEXPECTED_FIELDS');
+   }
    if(method==='POST'&&path==='/api/stage'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'NO_EXTERNAL_FILES');send(res,200,stage(s));return;}
    if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,promote(s));return;}
    if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,reconcile(s,b.as_of));return;}
@@ -166,7 +183,7 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,{review_state:b.state,candidate_status:'candidate_review'});return;
    }
    throw new PortalError(404,'NOT_FOUND');
-  }catch(e){if(!res.headersSent)send(res,e instanceof PortalError?e.status:500,{error:e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
+  }catch(e){if(!res.headersSent)send(res,e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
  });
  server.requestTimeout=10000;server.headersTimeout=5000;server.maxHeadersCount=40;server.maxConnections=32;server.maxRequestsPerSocket=100;
  return {server,db,close:async()=>{await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));db.close()}};

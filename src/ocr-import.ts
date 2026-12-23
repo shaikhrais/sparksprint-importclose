@@ -33,7 +33,7 @@ const supported=(d:unknown):d is Dataset=>typeof d==='string'&&(OCR_DATASETS as 
 const formatFor=(dataset:Dataset):Format=>dataset==='receipts'?'png':'pdf';
 const q=(s:string)=>'"'+s.replaceAll('"','""')+'"';
 export function liveOCRAdmission(){return {allowed:false,mode:'fixture_only',reasons:['actual customer scan and layout qualification absent','human review authority and workflow not deployed','isolated malicious-document parser and malware/CDR controls unqualified']}}
-function worker(dataset:Dataset,format:Format,op:'generate'|'extract',payload:Record<string,unknown>){
+function worker(dataset:Dataset,format:Format,op:'generate'|'extract'|'preview',payload:Record<string,unknown>){
  local();const p=spawnSync('python3',['-I',workerPath],{input:JSON.stringify({fixture_only:true,dataset,format,op,...payload}),timeout:25000,maxBuffer:2097152,encoding:'utf8',env:{PATH:process.env.PATH??'',LANG:'C.UTF-8',OMP_THREAD_LIMIT:'1'}});
  if(p.error)fail('OCR_WORKER_UNAVAILABLE');let j;try{j=JSON.parse(p.stdout)}catch{fail('OCR_WORKER_FAILED')}
  if(p.status!==0||j.ok!==true)fail(typeof j.code==='string'&&/^[A-Z][A-Z_0-9]{2,79}$/.test(j.code)?j.code:'OCR_PARSER_REJECTED');return j;
@@ -78,6 +78,14 @@ export function prepareScan(source:Source):ScanPreview{
  });
  const receipt:Receipt={fixture_only:true,tenant:source.tenant,dataset:source.dataset,format:source.format,parser:VERSION,engine:parsed.engine,original_sha:hash(source.bytes),image_sha:parsed.image_sha,width:1600,height:1400,page:1,threshold:OCR_THRESHOLD,fields};
  return {source:{...source,bytes:Buffer.from(source.bytes)},receipt,review_digest:reviewHash(receipt)};
+}
+// Render only the exact normalized raster that produced the checked OCR receipt.
+export function getScanImage(p:ScanPreview):Buffer{
+ sourceOk(p.source);const r=p.receipt;
+ if(r.tenant!==p.source.tenant||r.dataset!==p.source.dataset||r.format!==p.source.format||r.original_sha!==hash(p.source.bytes)||reviewHash(r)!==p.review_digest)fail('OCR_IMAGE_SCOPE_OR_DIGEST');
+ const j=worker(r.dataset,r.format,'preview',{base64:p.source.bytes.toString('base64')}),bytes=Buffer.from(j.base64,'base64');
+ if(bytes.length>LIMITS.bytes||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||j.width!==r.width||j.height!==r.height||j.image_sha!==r.image_sha||hash(bytes)!==r.image_sha)fail('OCR_IMAGE_DIGEST_MISMATCH');
+ return bytes;
 }
 function convert(dataset:Dataset,decisions:ReviewDecision[]){
  const row:Row={},keys=Object.keys(SCHEMAS[dataset]);

@@ -54,7 +54,7 @@ function process(){
  }
  return content;
 }
-function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else root.append(process())}
+function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else if(view==='ocr'){const reviewRoot=ocrReviewView(data.mode);root.append(reviewRoot);reviewRoot.load()}else root.append(process())}
 async function openIssue(f){
  opener=document.activeElement;
  $('detail-title').textContent=f.title;const body=$('detail-body');body.replaceChildren(el('p',f.condition),add(el('div',undefined,'notice'),el('strong','Recommended verification: '),el('span',f.action)));
@@ -80,6 +80,6 @@ function resetWorkspace(){
 $('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');resetWorkspace();await api('/api/session','POST',{persona:$('persona').value});await refresh();changeView('overview');status('');$('main').focus()}));
 $('logout').addEventListener('click',()=>task(async()=>{await api('/api/logout','POST',{});resetWorkspace();status('Sample workspace closed.');$('persona').focus()}));
 $('refresh').addEventListener('click',()=>task(async()=>{await refresh();status('Report refreshed.')}));
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>changeView(b.dataset.view)));
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{if(!busy)changeView(b.dataset.view)}));
 $('close').addEventListener('click',()=>$('detail').close());
 $('detail').addEventListener('close',()=>{if(opener?.isConnected)opener.focus();else if(data)$('main').focus();opener=null;$('detail-body').replaceChildren();$('detail-title').textContent=''});

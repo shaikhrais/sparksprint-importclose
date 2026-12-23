@@ -5,7 +5,7 @@
     {
       "id": "browser-accessibility",
       "status": "blocked",
-      "evidence": "W13 improves keyboard/focus and responsive source, expands browser QA script; Chromium launcher failed because executable is missing. Real browser and assistive-technology acceptance pending."
+      "evidence": "W13 keyboard/focus and responsive source and W17 split-screen OCR review source plus expanded browser QA script. Chromium launcher lacks executable; actual browser, manual visual and assistive-technology acceptance pending."
     },
     {
       "id": "identity-and-access",
@@ -25,7 +25,7 @@
     {
       "id": "source-formats",
       "status": "blocked",
-      "evidence": "W15 mixed-format and W16 local Tesseract OCR of six controlled synthetic scans, confidence/evidence and simulated review passed. Actual customer formats, arbitrary layouts and OCR accuracy, actual human review UI, hardened parser isolation and malware/CDR controls unqualified."
+      "evidence": "W15 mixed-format and W16 local Tesseract OCR of six controlled synthetic scans; W17 separate review queue, exact hashed raster, manual field controls, replacement state and checked approval API. Actual customer formats/layouts and OCR accuracy, durable review/lineage, browser and actual human review acceptance, hardened parser isolation and malware/CDR controls unqualified."
     },
     {
       "id": "production-security-recovery",

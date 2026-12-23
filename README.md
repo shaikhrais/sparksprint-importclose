@@ -20,7 +20,7 @@ W01 defines 16 normalized source types across ten service layers and two fiction
 - src/store.ts: synthetic fixture loader and test-only read service with role checks
 - migrations/0002_ingestion.sql: quarantined source bytes, durable leases and staging
 - src/csv.ts, src/ingestion.ts: bounded CSV parser, duplicate detection, source hash, staged rows and retryable local queue
-- tests: local Node built-in test suite (199 tests after W16)
+- tests: local Node built-in test suite (206 tests after W17)
 - docs: source-format requirements and work orders
 
 No real customer records should be placed in this repo. Any real pilot requires customer authorization, tested production identity provider, privacy/security review and approved infrastructure.
@@ -51,4 +51,6 @@ W14 exercises a separate mock identity boundary, simulated MFA, tenant-bound ses
 
 W15 adds controlled sample XLSX and text-PDF extraction using locally available Python packages (see requirements-fixture.txt), source/derivative hash and review verification, original-to-canonical evidence and actual full import/reconciliation rehearsal. Run `npm run document:rehearsal`. No real imports, generic PDF/OCR or hosted parser. See docs/W15-DOCUMENT-IMPORT.md.
 
-W16 uses local Tesseract 5.5.0 with the English model, Pillow, pypdf and ReportLab for controlled image-only PDF and PNG fixture OCR with word rectangles, confidence flags, mandatory simulated field review and actual reconciliation. Run `npm run ocr:rehearsal`. No live OCR or real human approval, arbitrary layouts and secure review UI pending. See docs/W16-OCR.md.
+W16 uses local Tesseract 5.5.0 with the English model, Pillow, pypdf and ReportLab for controlled image-only PDF and PNG fixture OCR with word rectangles, confidence flags, mandatory simulated field review and actual reconciliation. Run `npm run ocr:rehearsal`. No live OCR or real human approval, arbitrary layouts and real reviewer acceptance pending. See docs/W16-OCR.md.
+
+W17 adds an admin scan verification dashboard with actual normalized source raster, OCR word highlighting, manual confirmation and correction reasons; customers see only their own review status. Local approval creates a reviewed derivative in an in-memory queue, not an automatic canonical import. Browser visual QA and durable review are pending. See docs/W17-OCR-REVIEW.md.
