@@ -54,7 +54,7 @@ function process(){
  }
  return content;
 }
-function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else if(view==='ocr'){const reviewRoot=ocrReviewView(data.mode);root.append(reviewRoot);reviewRoot.load()}else root.append(process())}
+function render(){if(!data)return;const root=$('content');root.replaceChildren();if(view==='overview')root.append(overview());else if(view==='layers')root.append(panel('Service-layer coverage',layersList(),el('p','Checked records do not prove compliance.')),panel('Audit evidence',auditTable()));else if(view==='issues')root.append(issues());else if(view==='cost')root.append(costs());else if(view==='exceptions'){const exceptionRoot=exceptionView(data.mode);root.append(exceptionRoot);exceptionRoot.load()}else if(view==='ocr'){const reviewRoot=ocrReviewView(data.mode);root.append(reviewRoot);reviewRoot.load()}else root.append(process())}
 async function openIssue(f){
  opener=document.activeElement;
  $('detail-title').textContent=f.title;const body=$('detail-body');body.replaceChildren(el('p',f.condition),add(el('div',undefined,'notice'),el('strong','Recommended verification: '),el('span',f.action)));

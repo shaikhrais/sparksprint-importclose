@@ -11,6 +11,7 @@ import {transaction} from './transaction.ts';
 import {OCR_DATASETS,makeFixtureScan} from './ocr-import.ts';
 import type {MappingSpec,Selection} from './mapping.ts';
 import {createOCRReviewQueue,OCRQueueError} from './ocr-review.ts';
+import {syncExceptionPublication,exceptionQueue,changeException,exceptionHistory,draftReminders,acknowledgeDraft,ExceptionError} from './exceptions.ts';
 import type {Finding} from './rules/procurement.ts';
 const DATASETS=Object.keys(SCHEMAS) as Dataset[];
 const DEMO_DATE='2026-12-23';
@@ -25,7 +26,7 @@ type Session={persona:Persona,token:string,expires:number};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
- '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
+ '/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/ocr-review.js':['ocr-review.js','text/javascript; charset=utf-8'],'/exceptions.js':['exceptions.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/made-in-canada.webp':['made-in-canada.webp','image/webp']
 };
 class PortalError extends Error{status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireReply(r:{status:number,body:unknown},allowed:number[]){if(!allowed.includes(r.status))throw new PortalError(r.status,String(obj(r.body).error??'FIXTURE_TASK_FAILED'));return obj(r.body)}
@@ -110,6 +111,7 @@ export function createPortal(preload=true,storageDir?:string){
   if(!old||old.as_of!==asOf||old.ids.some((x,i)=>x!==ids[i])){
    transaction(db,()=>{
     db.prepare('INSERT INTO portal_publications(tenant_id,as_of,procurement_id,operations_id,customs_finance_id,cost_audit_id,published_by,created_ms) VALUES(?,?,?,?,?,?,?,?)').run(p.tenant,asOf,...ids,p.user,Date.now());
+    syncExceptionPublication(db,p.tenant,p.user);
     db.prepare('INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,?)').run(p.tenant,p.user,'fixture_report_published',ids[3],'allowed');
    });
   }
@@ -175,6 +177,8 @@ export function createPortal(preload=true,storageDir?:string){
  if(preload)for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']]){
   const token=service.issueFixtureSession(p.user),s={persona:p,token,expires:Date.now()+3600000};try{if(!publication(p.tenant)){stage(s);promote(s);reconcile(s,DEMO_DATE)}}finally{service.revoke(token)}
  }
+ // Backfill only the latest pre-W20 publication; historical reports remain immutable.
+ for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']])if(publication(p.tenant))syncExceptionPublication(db,p.tenant,p.user);
  function dashboard(s:Session){
   const {persona:p,token}=s,pub=publication(p.tenant),sources=rows(p.tenant),reports=pub?pub.ids.map(id=>requireReply(service.getReconciliationRun(token,p.tenant,id),[200])):[];
   const reviewRows=pub?db.prepare('SELECT r.run_id,r.issue_id,r.state,r.created_ms FROM finding_reviews r WHERE r.tenant_id=? AND r.id=(SELECT max(x.id) FROM finding_reviews x WHERE x.tenant_id=r.tenant_id AND x.run_id=r.run_id AND x.issue_id=r.issue_id) ORDER BY r.id').all(p.tenant).filter(r=>pub.ids.includes(String(r.run_id))):[];
@@ -219,7 +223,20 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,{id:p.id,as_of:p.as_of,current:p.id===publication(s.persona.tenant)?.id,reports});return;
    }
    if(method==='GET'&&path==='/api/ocr/queue'){send(res,200,ocr.queue(s.persona.tenant));return;}
+   if(method==='GET'&&path==='/api/exceptions'){send(res,200,exceptionQueue(db,s.persona.tenant,s.persona.mode==='admin'));return;}
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(method==='GET'&&path==='/api/exceptions/history'){
+    if([...url.searchParams.keys()].length!==1)throw new PortalError(400,'UNEXPECTED_FIELDS');
+    send(res,200,exceptionHistory(db,s.persona.tenant,s.persona.user,url.searchParams.get('issue_id')));return;
+   }
+   if(method==='POST'&&['/api/exceptions/assign','/api/exceptions/state','/api/exceptions/reminders','/api/exceptions/ack'].includes(path)){
+    throttle(s.key+':action',20);const b=await body(req);active();const {tenant,user}=s.persona;
+    if(path.endsWith('/assign')&&exact(b,['issue_id','expected_version','reviewer_id'])){send(res,200,changeException(db,tenant,user,b.issue_id,b.expected_version,'assigned',b.reviewer_id));return;}
+    if(path.endsWith('/state')&&exact(b,['issue_id','expected_version','state'])){send(res,200,changeException(db,tenant,user,b.issue_id,b.expected_version,'state_changed',b.state));return;}
+    if(path.endsWith('/reminders')&&exact(b,[])){send(res,200,draftReminders(db,tenant,user));return;}
+    if(path.endsWith('/ack')&&exact(b,['notification_id'])){send(res,200,acknowledgeDraft(db,tenant,user,b.notification_id));return;}
+    throw new PortalError(400,'UNEXPECTED_FIELDS');
+   }
    if(method==='GET'&&path==='/api/ocr/history'){
     const dataset=url.searchParams.get('dataset');if([...url.searchParams.keys()].length!==1||!dataset)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,ocr.history(s.persona.tenant,s.persona.user,dataset));return;
@@ -271,7 +288,7 @@ export function createPortal(preload=true,storageDir?:string){
     send(res,200,{review_state:b.state,candidate_status:'candidate_review'});return;
    }
    throw new PortalError(404,'NOT_FOUND');
-  }catch(e){if(!res.headersSent)send(res,e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
+  }catch(e){if(!res.headersSent)send(res,e instanceof ExceptionError?e.status:e instanceof OCRQueueError?e.status:e instanceof PortalError?e.status:500,{error:e instanceof ExceptionError||e instanceof OCRQueueError||e instanceof PortalError?e.message:'LOCAL_PORTAL_ERROR'},e instanceof PortalError&&e.status===429?{'Retry-After':'60'}:e instanceof PortalError&&e.status===413?{'Connection':'close'}:{});else res.end()}
  });
  server.requestTimeout=10000;server.headersTimeout=5000;server.maxHeadersCount=40;server.maxConnections=32;server.maxRequestsPerSocket=100;
  return {server,db,close:async()=>{await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));db.close()}};

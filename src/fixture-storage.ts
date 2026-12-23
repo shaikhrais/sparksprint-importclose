@@ -4,6 +4,7 @@ import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {openLocal} from './store.ts';
+import {validateExceptionStorage,syncExceptionPublication} from './exceptions.ts';
 import {validateOCRStorage} from './ocr-review.ts';
 import {SCHEMAS,canonicalKey,type Packet,type Dataset,type Row} from './contract.ts';
 const FIXTURES={'TENANT-DEMO-A':'exception','TENANT-DEMO-B':'clean'} as const;
@@ -26,6 +27,7 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  const tenants=db.prepare('SELECT id,fixture_only FROM tenants ORDER BY id').all();
  if(tenants.length!==2||tenants.some(t=>t.fixture_only!==1||!Object.hasOwn(FIXTURES,String(t.id)))||!db.prepare('SELECT 1 FROM portal_fixture_instance WHERE singleton=1 AND fixture_only=1').get())throw Error('Not a portal fixture database');
  const approvedOCR=validateOCRStorage(db,strictOCR);
+ validateExceptionStorage(db,strictOCR);
  const allowed=new Map<string,{sha:string,packet:Packet}>();
  for(const [tenant,name] of Object.entries(FIXTURES)){
   const dir=new URL('../fixtures/'+name+'/',import.meta.url),packet=JSON.parse(readFileSync(new URL('packet.json',dir),'utf8')) as Packet;
@@ -51,17 +53,17 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  }
 }
 export function openFixtureDatabase(dir:string){
- const root=folder(dir),path=join(root,'portal.sqlite');
+ const root=folder(dir),path=join(root,'portal.sqlite');let legacy=false;
  if(existsSync(path)){
   secure(path,false);
   // Do not migrate or write to an unrecognized existing database.
-  const check=new DatabaseSync(path,{readOnly:true});try{validateFixtureStorage(check)}finally{check.close()}
+  const check=new DatabaseSync(path,{readOnly:true});try{validateFixtureStorage(check);legacy=Number(check.prepare('PRAGMA user_version').get()?.user_version)<10}finally{check.close()}
  }else freshFile(path);
  const db=openLocal(path);try{
   if(!db.prepare('SELECT 1 FROM tenants LIMIT 1').get()){
    // An empty store must not contain residual data from another fixture instance.
    if(db.prepare('SELECT 1 FROM portal_fixture_instance').get()||db.prepare('SELECT 1 FROM users LIMIT 1').get())throw Error('Invalid empty fixture storage');
-  }else validateFixtureStorage(db,false);
+  }else{validateFixtureStorage(db,false);if(legacy){for(const p of db.prepare('SELECT p.tenant_id,p.published_by FROM portal_publications p WHERE id=(SELECT max(id) FROM portal_publications WHERE tenant_id=p.tenant_id)').all())syncExceptionPublication(db,String(p.tenant_id),String(p.published_by));validateExceptionStorage(db)}}
   return db;
  }catch(e){db.close();throw e;}
 }
