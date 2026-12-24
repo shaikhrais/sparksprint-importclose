@@ -2,6 +2,8 @@
 
 Research checked 2026-12-23. 41 document types, 10 code/reference groups. This is an educational evidence register, not legal advice, tariff classification, a filing or proof of customer readiness. Links lead to original government forms/samples where available; commercial layouts vary. Field previews are schematic, not replicas. The two embedded pages are actual CBSA D17-1-10 Appendix A screenshots, pages 46 and 47, containing CBSA-published fictional data. No real customer records.
 
+[Open the compact 41-document master register](MASTER-DOCUMENT-REGISTER.md). The dashboard offers the same grouped table view with filters.
+
 ## Document register
 
 | Form / identifier | Document | Status / direction | Why important | Reconciliation check | Original / guidance |

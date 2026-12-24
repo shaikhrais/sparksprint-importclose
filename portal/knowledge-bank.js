@@ -1389,6 +1389,46 @@ const TRADE_KB = {
     }
   ]
 };
+// The master register is a second view of the same authoritative reference records.
+const MASTER_TRADE_GROUPS = [["Customs and import documents",["cad-c","cad-other","exception","ci1","aci","a8","release","adj","retention","temp","e29","k11"]],["Purchasing and supplier documents",["po","invoice","packing","supplier"]],["Transportation and logistics documents",["bol","awb","quote","pod"]],["Warehouse and quality documents",["grn","quality"]],["Finance and reconciliation documents",["dn","soa","815","broker","ledger"]],["Certificates, licences and regulatory documents",["origin","permit","food","wood","medical","cites","vehicle"]],["Export documents",["cers","831","ndr"]],["Historical documents",["b3","b2","b232","b13"]]];
+const MASTER_TRADE_ALIASES = {"po":"PO / SO","invoice":"CI","packing":"PL","supplier":"SM / SQ","bol":"BOL","awb":"AWB","quote":"FQ / FI","pod":"POD","grn":"GRN","quality":"IR / NCR","broker":"BI","ledger":"AP / AR"};
+function masterTradeRows(records) {
+ const byId=new Map(records.map(r=>[r.id,r]));
+ let number=0;
+ return MASTER_TRADE_GROUPS.flatMap(([group,ids])=>ids.map(id=>{
+  const r=byId.get(id);if(!r)throw new Error('Unknown master trade document '+id);
+  return {...r,number:++number,group,code:MASTER_TRADE_ALIASES[id]||r.form,alias:Object.hasOwn(MASTER_TRADE_ALIASES,id)};
+ }));
+}
+function filterMasterTradeRows(rows,{query='',group='All',status='All',direction='All'}={}) {
+ const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return rows.filter(r=>(group==='All'||r.group===group)&&(status==='All'||r.status===status)&&(direction==='All'||r.direction===direction||r.direction==='Both')&&words.every(w=>[r.code,r.form,r.title,r.why,r.group,r.status,r.direction].join(' ').toLowerCase().includes(w)));
+}
+function masterTradeRegister(onBack){
+ const all=masterTradeRows(TRADE_KB.records);
+ const search=el('input');search.type='search';search.placeholder='Search document code, name or description';search.setAttribute('aria-label','Search master document register');
+ const select=(label,values)=>{const s=el('select');s.setAttribute('aria-label',label);for(const value of ['All',...values]){const o=el('option',value);o.value=value;s.append(o)}return s};
+ const group=select('Master document group',MASTER_TRADE_GROUPS.map(g=>g[0])),direction=select('Master trade direction',['Import','Export']),status=select('Master document status',['Current','Conditional','Commercial','Legacy']);
+ const results=el('div',undefined,'kb-master-results'),count=el('p',undefined,'muted');count.setAttribute('aria-live','polite');
+ const sourceFor=r=>{if(!r.sources.length)return el('strong',r.code);const a=el('a',r.code);a.href=TRADE_KB.sources[r.sources[0]][1];a.target='_blank';a.rel='noopener noreferrer';a.title='Open official source / guidance';return a};
+ const update=()=>{
+  const rows=filterMasterTradeRows(all,{query:search.value,group:group.value,direction:direction.value,status:status.value});
+  count.textContent=rows.length+' of '+all.length+' documents';
+  results.replaceChildren();
+  for(const [label] of MASTER_TRADE_GROUPS){
+   const list=rows.filter(r=>r.group===label);if(!list.length)continue;
+   const t=table(['#','Code / form','Document name','Description'],list.map(r=>[r.number,add(el('div'),sourceFor(r),...(r.alias?[el('small','Commercial abbreviation','muted')]:[])),add(el('div'),el('strong',r.title),el('small',r.status+' · '+r.direction,'muted')),r.why]));
+   t.classList.add('kb-master-table');t.setAttribute('aria-label',label+' document register');
+   results.append(add(el('section',undefined,'kb-master-group'),el('h3',label+' ('+list.length+')'),t));
+  }
+  if(!rows.length)results.append(el('p','No matching documents. Try another search or reset the filters.','notice'));
+ };
+ for(const input of [search,group,direction,status])input.addEventListener(input===search?'input':'change',update);
+ const controls=add(el('div',undefined,'kb-controls'),fieldLabel('Search documents',search),fieldLabel('Group',group),fieldLabel('Direction',direction),fieldLabel('Status',status),button('Reset master filters',()=>{search.value='';group.value=direction.value=status.value='All';update()},'secondary'));
+ const back=button('Back to trade knowledge bank',onBack,'secondary');
+ const root=panel('Master document register',back,el('p','41 document types across eight groups. Government form codes link to their reference sources; commercial abbreviations are not government form numbers. Conditional and historical records are not automatically required. Research checked '+TRADE_KB.asOf+'.'),controls,count,results);
+ update();return root;
+}
 function filterTradeKnowledge(records,{query='',direction='All',category='All',status='All'}={}){
  const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
  return records.filter(r=>(direction==='All'||r.direction===direction||r.direction==='Both')&&(category==='All'||r.category===category)&&(status==='All'||r.status===status)&&words.every(w=>[r.form,r.title,r.owner,r.why,r.match,r.layout,...r.fields,...r.services].join(' ').toLowerCase().includes(w)));
@@ -1412,6 +1452,8 @@ function knowledgeBank(){
  const controls=add(el('div',undefined,'kb-controls'),fieldLabel('Search documents',search),fieldLabel('Direction',direction),fieldLabel('Category',category),fieldLabel('Status',status),button('Reset filters',()=>{search.value='';direction.value=category.value=status.value='All';refresh()},'secondary'));
  const originals=el('details',undefined,'kb-detail');originals.append(el('summary','See actual CBSA example — BSF863'),el('p','CBSA memorandum D17-1-10, Appendix A, pages 46–47. Published fictional example, dated 2024; values are not current tariff guidance.'),sourceLink('cadpdf'));for(const [file,alt] of [['cad-official-sample-header.jpg','Original CBSA BSF863 sample declaration header and totals, page 46'],['cad-official-sample-lines.jpg','Original CBSA example invoice and commodity fields, page 47']]){const img=el('img');img.src='/'+file;img.alt=alt;img.loading='lazy';originals.append(img)}
  const top=panel('Canadian document and code library',el('p','Actual government form numbers, conditional documents, commercial evidence and legacy records. Research checked '+TRADE_KB.asOf+'. The linked originals—not this field-map preview—control.'),add(el('div',undefined,'kb-highlights'),...['BSF863 · CAD type C','BSF864 · other CAD types','CI1 · invoice support','B3/B2 · historical records'].map(t=>el('strong',t))),el('p','Educational reference only. No live customer data, declaration submission, automatic eligibility, duty calculation or legal advice. Product, route, date and authorization determine requirements.','notice'));
- const root=add(el('div',undefined,'trade-kb'),top,panel('What the official CAD looks like',originals),panel('Document register',controls,counter,grid),panel('Code dictionaries and annexes',codes));
- refresh();return root;
+ const root=el('div',undefined,'trade-kb');
+ const showCards=()=>{root.replaceChildren(top,panel('What the official CAD looks like',originals),panel('Document register',controls,counter,grid),panel('Code dictionaries and annexes',codes));refresh()};
+ const showMaster=()=>{root.replaceChildren(masterTradeRegister(()=>{showCards();top.querySelector('button').focus()}));root.querySelector('button').focus();root.scrollIntoView({block:'start',behavior:'instant'})};
+ top.append(button('Open master document register',showMaster,'primary'));showCards();return root;
 }

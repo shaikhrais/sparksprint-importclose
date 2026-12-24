@@ -31,3 +31,27 @@ test('form-specific field numbering and annexes remain separate',()=>{
  assert.ok(kb.codes.find(r=>r.title.includes('Appendix A reference')).description.includes('15 transaction'));
  assert.ok(kb.codes.find(r=>r.title.includes('appendices A–J')).description.includes('J exception BSF946'));
 });
+test('master register covers each document once with eight stable groups and correctly marked aliases',()=>{
+ const rows=JSON.parse(vm.runInContext('JSON.stringify(masterTradeRows(TRADE_KB.records))',ctx));
+ assert.equal(rows.length,41);
+ assert.deepEqual(new Set(rows.map(r=>r.id)),new Set(kb.records.map(r=>r.id)));
+ assert.deepEqual(rows.map(r=>r.number),Array.from({length:41},(_,i)=>i+1));
+ assert.deepEqual([...new Set(rows.map(r=>r.group))].map(g=>rows.filter(r=>r.group===g).length),[12,4,4,2,5,7,3,4]);
+ assert.ok(rows.find(r=>r.id==='po').alias);
+ assert.equal(rows.find(r=>r.id==='po').code,'PO / SO');
+ assert.equal(rows.find(r=>r.id==='cad-c').code,'BSF863');
+ assert.equal(rows.find(r=>r.id==='cad-c').alias,false);
+ assert.equal(rows.find(r=>r.id==='b3').status,'Legacy');
+ const markdown=readFileSync(new URL('../docs/MASTER-DOCUMENT-REGISTER.md',import.meta.url),'utf8');
+ assert.equal(markdown.split('\n').filter(x=>/^\| \d+ \|/.test(x)).length,41);
+});
+test('master register filters code aliases, group, status and trade direction without altering order',()=>{
+ const filter=(input)=>JSON.parse(vm.runInContext('JSON.stringify(filterMasterTradeRows(masterTradeRows(TRADE_KB.records),'+JSON.stringify(input)+'))',ctx));
+ assert.ok(filter({query:'grn'}).some(r=>r.id==='grn'));
+ assert.deepEqual(filter({query:'bsf864'}).map(r=>r.id),['cad-other']);
+ assert.equal(filter({group:'Customs and import documents'}).length,12);
+ assert.equal(filter({status:'Legacy'}).length,4);
+ assert.ok(filter({direction:'Export'}).some(r=>r.id==='invoice'));
+ assert.ok(!filter({direction:'Export'}).some(r=>r.id==='cad-c'));
+ assert.equal(filter({query:'unmatched-random-token'}).length,0);
+});

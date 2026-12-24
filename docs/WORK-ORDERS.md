@@ -158,3 +158,9 @@ Social campaign: eleven 1080 x 1080 JPEGs, captions and a silent 33-second 720 x
 ### W09 / W10 supplemental trade reference register (no new parent)
 
 Educational W09 dashboard reference and W10 static asset packaging: 41 import/export document types with issuer, actual form identifiers, conditional/current/legacy/commercial status, importance, field maps, source links, ten service links, 10 code/annex reference groups and two unmodified CBSA-published fictional CAD sample pages (D17-1-10 Appendix A, pp. 46–47). All sample previews are marked as educational and other issuer-specific layouts vary. No new filing, classification, automatic compliance, real intake or ERP scope. Full local automated tests passed 267/267, fixture check passed all 32 hashes, isolated staging rehearsal and static bundle build passed. Chromium executable is missing in local runtime (wrapper exit 127); the expanded 11-width browser QA is included for CI, not locally claimed. Public staging stays on V7 pending explicit deployment authorization.
+
+The preceding 41-document reference register subsequently passed [CI run 51511004570](https://github.com/shaikhrais/sparksprint-importclose/actions/runs/51511004570) on source commit `f68ef36e1048fddb198a5af224b447ef1b5861fc`. No public deployment was made.
+
+### W09 supplemental master document register
+
+Added the compact [master register](MASTER-DOCUMENT-REGISTER.md) and a grouped responsive table view accessible from Trade knowledge bank. It derives all 41 records from the existing register, labels commercial abbreviations separately, and filters by code, name, description, direction, group and status. No new parent work order, commercial filing or live connector. Browser QA includes the new register interaction at all 11 configured sizes; hosted deployment remains unapproved.

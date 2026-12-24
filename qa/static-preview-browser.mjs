@@ -70,6 +70,21 @@ try{
     }
     if(view==='Trade knowledge bank'){
      assert.equal(await page.locator('.kb-card').count(),41);
+     await page.getByRole('button',{name:'Open master document register'}).click();
+     await page.getByRole('heading',{name:'Master document register',exact:true}).waitFor();
+     assert.equal(await page.locator('.kb-master-table tbody tr').count(),41);
+     assert.equal(await page.locator('.kb-master-group').count(),8);
+     await page.getByLabel('Search master document register').fill('GRN');
+     assert.equal(await page.locator('.kb-master-table tbody tr').count(),1);
+     assert.ok((await page.locator('.kb-master-table tbody tr').textContent()).includes('Goods receipt'));
+     await page.getByRole('button',{name:'Reset master filters'}).click();
+     await page.getByLabel('Master document status').selectOption('Legacy');
+     assert.equal(await page.locator('.kb-master-table tbody tr').count(),4);
+     await page.getByRole('button',{name:'Reset master filters'}).click();
+     assert.equal(await page.locator('.kb-master-table tbody tr').count(),41);
+     await noOverflow(page,width+'x'+height+' master document register');
+     await page.getByRole('button',{name:'Back to trade knowledge bank'}).click();
+     assert.equal(await page.locator('.kb-card').count(),41);
      await page.getByLabel('Search document register').fill('BSF864');assert.ok(await page.locator('.kb-card').count()>0);await page.getByRole('heading',{name:'CARM Commercial Accounting Declaration — other types'}).waitFor();
      await page.getByRole('button',{name:'Reset filters'}).click();await page.getByLabel('Document status').selectOption('Legacy');assert.equal(await page.locator('.kb-card').count(),4);
      await page.getByRole('button',{name:'Reset filters'}).click();await page.getByText('See actual CBSA example — BSF863',{exact:true}).click();
