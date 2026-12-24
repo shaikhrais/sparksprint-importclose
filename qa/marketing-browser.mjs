@@ -9,7 +9,7 @@ import {createServer} from 'node:http';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const temp=mkdtempSync(join(tmpdir(),'importclose-guides-')),path=join(temp,'site');
 const build=spawnSync(process.execPath,['marketing/build.mjs',path],{encoding:'utf8',timeout:20000});assert.equal(build.status,0,build.stderr);
-const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.xml':'application/xml','.txt':'text/plain'};
+const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain'};
 const server=createServer((req,res)=>{let name=resolve(path,'.'+new URL(req.url,'http://local').pathname);if(!name.startsWith(path+ '/')&&name!==path){res.writeHead(404);res.end();return}if(existsSync(name)&&statSync(name).isDirectory())name=join(name,'index.html');if(!existsSync(name)||!Object.hasOwn(contentType,extname(name))){res.writeHead(404);res.end();return}res.writeHead(200,{'Content-Type':contentType[extname(name)]});res.end(readFileSync(name))});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
@@ -20,15 +20,31 @@ try{
    await page.goto(base);assert.equal(await page.locator('.article-card').count(),10);
    const links=await page.locator('.article-card h3 a').evaluateAll(els=>els.map(e=>e.getAttribute('href')));
    assert.equal(new Set(links).size,10);
-   for(const route of ['/', '/complete-process/',...links]){
+   const knowledgeRoutes=['/procedures/','/document-register/','/client-data-checklist/','/import-procedure/','/export-procedure/','/monthly-reconciliation/','/secure-sharing/','/blog/','/blog/which-documents-should-an-importer-share/','/blog/why-shipment-quantities-do-not-match/'];
+   const routes=['/', '/complete-process/',...links,...knowledgeRoutes];
+   assert.equal(new Set(routes).size,22);
+   for(const route of routes){
     const resp=await page.goto(base+route);assert.equal(resp.status(),200,route);
     assert.equal(await page.locator('h1').count(),1,route);
     await page.waitForFunction(()=>[...document.querySelectorAll('img')].filter(x=>x.loading!=='lazy').every(x=>x.complete&&x.naturalWidth>0));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,w+' '+route);
-    if(route!=='/')assert.ok(await page.locator('.article .cover img').isVisible());
+    if(route!=='/'&&route!=='/blog/'&&route!=='/procedures/')assert.ok(await page.locator('.article .cover img').isVisible());
+    if(route==='/document-register/'){
+     assert.equal(await page.locator('.public-table tbody tr').count(),41);
+     assert.equal(await page.locator('.reference-detail').count(),10);
+     assert.equal(await page.locator('.official-samples img').count(),2);
+     for(const img of await page.locator('.official-samples img').all())await img.scrollIntoViewIfNeeded();
+     await page.waitForFunction(()=>[...document.querySelectorAll('.official-samples img')].every(i=>i.complete&&i.naturalWidth===1224));
+     const d=page.locator('.reference-detail').first();await d.locator('summary').click();assert.ok(await d.evaluate(e=>e.open));
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    if(route==='/procedures/')assert.equal(await page.locator('.guide-card').count(),6);
+    if(route==='/blog/')assert.equal(await page.locator('.guide-card').count(),2);
+    if(route==='/client-data-checklist/')assert.equal(await page.locator('.public-table').first().locator('tbody tr').count(),7);
+    assert.equal(await page.locator('input[type=file],form').count(),0,route);
    }
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-   console.log('PASS marketing '+w+'x'+h+' 12 pages, primary images, no overflow or external requests');
+   console.log('PASS marketing '+w+'x'+h+' 22 pages, original official samples, primary images, no overflow or external requests');
   }finally{await page.close()}
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));rmSync(temp,{recursive:true,force:true})}
