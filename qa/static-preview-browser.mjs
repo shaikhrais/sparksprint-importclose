@@ -39,11 +39,19 @@ try{
    const layout=await page.evaluate(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {priority:rect('.priority-panel').top,workflow:rect('.workflow-panel').top,art:rect('.port-art').height,chart:rect('.sankey-canvas').height,metrics:rect('.overview-metrics').bottom,nav:document.querySelector('#nav-toggle').getBoundingClientRect().width}});
    assert.ok(layout.priority<layout.workflow&&layout.priority>=layout.metrics-1,'priority review must precede workflow and follow metrics');
    assert.ok(layout.art<=104&&layout.chart<=132,'art and cost chart must fit compact overview');
+   const rows=await page.locator('.overview-metrics .metric').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
+   assert.equal(rows.filter(y=>y===rows[0]).length,width>=851?4:2,'compact KPI row density');
+   const layers=await page.locator('.layer-row').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));
+   assert.equal(layers.filter(y=>y===layers[0]).length,width>=851?4:2,'compact service tile row density');
+   await page.locator('.step').first().click();await page.getByText('Bundled CSV sources are staged before normalization.',{exact:true}).waitFor();
+
    await noOverflow(page,width+'x'+height+' initial dashboard');
    if(width<=850){assert.ok(layout.nav>=42);assert.equal(await page.locator('#nav').isVisible(),false)}
    await page.locator('.priority-panel').getByRole('button',{name:/View evidence:/}).first().click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
    const flow=page.locator('.cost-panel');await flow.getByRole('button',{name:'goods · CAD 20,000.00'}).click();await flow.getByText(/86.5% of included cost/).waitFor();
    await page.locator('.cost-panel').getByRole('button',{name:'All included costs'}).click();
+   await flow.getByRole('button',{name:'Breakdown',exact:true}).click();await page.locator('.cost-distribution').waitFor();assert.equal(await page.locator('.sankey-canvas').isVisible(),false);
+   await flow.getByRole('button',{name:'Flow',exact:true}).click();await page.locator('.sankey-canvas').waitFor();
    await page.locator('.layer-row').getByRole('button',{name:'Document verification',exact:true}).click();
    assert.equal(await page.locator('#service-documents').evaluate(el=>el.classList.contains('service-selected')),true);
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Document verification');
@@ -53,6 +61,10 @@ try{
     if(view==='Service layers'){
      assert.equal(await page.locator('.service-card').count(),10);
      assert.equal(await page.locator('.service-group').count(),3);
+     if(width>=1280){const tops=await page.locator('.service-card').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));assert.equal(tops.filter(t=>t===tops[0]).length,4);}
+     await page.locator('.service-group').first().click();await page.getByText('3 of 10 services',{exact:true}).waitFor();assert.equal(await page.locator('.service-card:visible').count(),3);
+     await page.getByRole('button',{name:'All services',exact:true}).click();assert.equal(await page.locator('.service-card:visible').count(),10);
+     await page.locator('#service-purchase summary').click();assert.equal(await page.locator('#service-purchase details').evaluate(n=>n.open),true);
      await page.waitForFunction(()=>[...document.querySelectorAll('.service-art')].every(img=>img.naturalWidth===900));
      assert.equal(await page.locator('#page-title').textContent(),'Service layers · Northline Imports');
      assert.equal(await page.locator('#service-documents').getByRole('button',{name:'Open document verification'}).count(),1);
@@ -67,12 +79,12 @@ try{
      if(width<=600){assert.ok(await page.locator('.candidate-table-wrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1));assert.equal(await page.locator('.candidate-table-wrap tbody tr').first().getByRole('button',{name:'View evidence'}).evaluate(b=>b.getBoundingClientRect().height>=44),true)}
      await nav(page,'Service layers');
     }
-    if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);assert.equal(await page.locator('.section-art').evaluate(img=>img.getBoundingClientRect().bottom<=img.closest('.panel').getBoundingClientRect().bottom),true,'document artwork must remain within its panel');}
+    if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);await page.getByRole('button',{name:'Stacked comparison'}).click();assert.equal(await page.locator('.ocr-split').evaluate(n=>n.classList.contains('ocr-stacked')),true);await page.getByRole('button',{name:'Responsive comparison'}).click();assert.equal(await page.locator('.section-art').evaluate(img=>img.getBoundingClientRect().bottom<=img.closest('.panel').getBoundingClientRect().bottom),true,'document artwork must remain within its panel');}
     if(view==='Integrations'){await page.locator('.integration-card').last().waitFor();assert.equal(await page.locator('.integration-card').count(),5);await page.waitForFunction(()=>document.querySelector('.support-art')?.naturalWidth===900)}
     if(view==='Data workflow'){await page.getByLabel('Select a sample source dataset').waitFor();assert.equal(await page.locator('.sample-drop-zone').count(),1);}
-    if(view==='Exception tasks'){await page.locator('.kanban-lane').first().waitFor();}
-    if(view==='Operations and activity'){await page.locator('.audit-timeline').waitFor();}
-    if(view==='Review queue'){await page.getByLabel('Search sample candidates').fill('freight');assert.ok((await page.locator('.table-wrap tbody tr').count())>0);await page.getByLabel('Search sample candidates').fill('no-such-candidate');await page.getByText('0 matching review candidates',{exact:true}).waitFor();await page.getByRole('button',{name:'Clear filters'}).click();await page.getByText('9 matching review candidates',{exact:true}).waitFor();}
+    if(view==='Exception tasks'){await page.locator('.kanban-lane').first().waitFor();await page.getByLabel('Filter exception tasks').selectOption('state:open');assert.equal(await page.locator('.kanban-lane').count(),1);}
+    if(view==='Operations and activity'){await page.locator('.audit-timeline').waitFor();await page.locator('.audit-timeline summary').first().click();assert.equal(await page.locator('.audit-timeline details').first().evaluate(n=>n.open),true);}
+    if(view==='Review queue'){await page.getByLabel('Filter candidate priority').selectOption('high');assert.ok(await page.locator('.candidate-table-wrap tbody tr').count()>0);await page.getByRole('button',{name:'Clear filters'}).click();await page.getByLabel('Search sample candidates').fill('freight');assert.ok((await page.locator('.table-wrap tbody tr').count())>0);await page.getByLabel('Search sample candidates').fill('no-such-candidate');await page.getByText('0 matching review candidates',{exact:true}).waitFor();await page.getByRole('button',{name:'Clear filters'}).click();await page.getByText('9 matching review candidates',{exact:true}).waitFor();}
     await noOverflow(page,width+'x'+height+' admin '+view);
    }
    // Both roles; customer has no raw scans or stage/reset actions.

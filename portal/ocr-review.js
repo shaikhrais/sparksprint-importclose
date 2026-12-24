@@ -114,7 +114,7 @@ function ocrReviewView(mode){
   if(doc.status==='verified_sample'||doc.status==='imported_sample')review.append(el('p',(doc.imported?'Reviewed derivative imported and linked to reconciliation. ':'Reviewed values are ready for the approved-set import. ')+doc.correction_count+' corrections recorded.'),el('p','Approval SHA-256: '+doc.approval_digest,'ocr-hash'),el('p','Sample reviewer: '+doc.actor,'muted'));
   if(doc.imported)review.append(el('p','Import batch: '+doc.imported.batch_id,'ocr-hash'));
   if(doc.status==='needs_replacement')review.append(el('p','Replacement requested: '+doc.return_reason),el('p','Only the built-in version 2 replacement is available. No arbitrary uploads.','muted'));
-  detail.append(title,add(el('div',undefined,'ocr-split'),source,review));update();loadVersions(doc,title);
+  const split=add(el('div',undefined,'ocr-split'),source,review);detail.append(title,ocrLayoutControls(split),split);update();loadVersions(doc,title);
   if(models[0])models[0].section.classList.add('ocr-selected');
   image.onload=()=>{if(!canvas.isConnected)return;if(!ctx||image.naturalWidth!==r.width||image.naturalHeight!==r.height){sourceStatus.textContent='Image size mismatch. Approval disabled.';return}imageReady=true;sourceStatus.textContent='Digest-verified normalized source image';draw();update()};
   image.onerror=()=>{if(canvas.isConnected){sourceStatus.textContent='Scan unavailable. Approval disabled.';imageReady=false;update()}};

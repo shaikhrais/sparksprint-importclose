@@ -14,11 +14,11 @@ function exceptionView(mode){
    const active=q.tasks.filter(t=>t.state!=='not_in_current_report'),pending=active.filter(t=>t.state!=='reviewed');
    const grid=add(el('div',undefined,'grid'),metric('Current candidates',active.length,'Published report'),metric('Awaiting review',pending.length,'Open, in review or needs evidence'),metric('Reviewed',active.length-pending.length,'Not confirmed recovery'));
    if(admin)grid.append(metric('Overdue',active.filter(t=>t.overdue).length,'Sample elapsed-hour targets'));
-   const list=el('div',undefined,'kanban-board'),filter=select([['current','Current report'],['pending','Awaiting review'],['all','All history']],'Filter exception tasks','current');
+   const list=el('div',undefined,'kanban-board'),filter=select([['current','Current report'],['pending','Awaiting review'],['all','All history'],...Object.entries(states).map(([id,label])=>['state:'+id,label])],'Filter exception tasks','current');
    const render=()=>{
-    list.replaceChildren();const filtered=q.tasks.filter(t=>filter.value==='all'||filter.value==='current'&&t.state!=='not_in_current_report'||filter.value==='pending'&&t.state!=='reviewed'&&t.state!=='not_in_current_report');
+    list.replaceChildren();const filtered=q.tasks.filter(t=>filter.value==='all'||filter.value==='current'&&t.state!=='not_in_current_report'||filter.value==='pending'&&t.state!=='reviewed'&&t.state!=='not_in_current_report'||filter.value==='state:'+t.state);
     if(!filtered.length)list.append(el('p','No tasks in this view. Missing evidence may still need verification.','empty'));
-    const lanes=new Map();for(const state of Object.keys(states)){const lane=add(el('section',undefined,'kanban-lane'),el('h3',states[state]+' · '+filtered.filter(t=>t.state===state).length));lanes.set(state,lane);list.append(lane)}
+    const lanes=new Map();for(const state of Object.keys(states)){if(filter.value.startsWith('state:')&&filter.value!=='state:'+state)continue;const lane=add(el('section',undefined,'kanban-lane'),el('h3',states[state]+' · '+filtered.filter(t=>t.state===state).length));lanes.set(state,lane);list.append(lane)}
     for(const t of filtered){
      const box=panel(t.title,add(el('div',undefined,'controls'),el('span',name(t.layer),'muted'),badge(t.severity==='high'?'High priority':'Review',t.severity==='high'?'high':'warn'),badge(states[t.state],t.state==='reviewed'?'good':'warn')));
      if(admin){

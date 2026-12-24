@@ -27,7 +27,7 @@ function staticDocuments(){
   if(data!==current||view!=='ocr')return;
   const select=el('select');select.setAttribute('aria-label','Choose sample document');for(const scan of scans){const opt=el('option',phrase(scan.dataset));opt.value=scan.dataset;select.append(opt)}
   const detail=el('div',undefined,'ocr-split');const show=()=>{const scan=scans.find(x=>x.dataset===select.value);if(!scan)return;const image=illustration(scan.filename,'Original generated '+phrase(scan.dataset)+' sample scan','sample-scan');image.width=1600;image.height=1400;const fields=el('div',undefined,'preview-fields');for(const f of scan.fields)fields.append(add(el('div',undefined,'preview-field'),el('span',f.label,'muted'),el('strong',f.text||'Unavailable'),badge(f.confidence===null?'Missing evidence':f.confidence.toFixed(1)+'% OCR',f.state==='low_confidence'?'warn':'good')));detail.replaceChildren(panel('Original sample scan',image,el('p','Image SHA-256: '+scan.imageSha,'ocr-hash')),panel('Extracted fields',el('p','Recorded OCR values; not human approval.'),fields))};
-  select.addEventListener('change',show);root.append(panel('Compare source and extraction',add(el('div',undefined,'controls'),select),detail));show();
+  select.addEventListener('change',show);root.append(panel('Compare source and extraction',add(el('div',undefined,'controls'),select),ocrLayoutControls(detail),detail));show();
  }).catch(e=>{if(data===current&&view==='ocr')root.append(el('p','Sample preview unavailable: '+e.message,'empty'))});
 }
 const originalRender=render;
