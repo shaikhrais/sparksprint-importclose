@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/fixture-browser-qa.yml'
       - 'portal/**'
+      - 'marketing/**'
       - 'src/**'
       - 'tests/**'
       - 'qa/**'
@@ -55,6 +56,9 @@ jobs:
       - name: Verify static dashboard across 11 screen sizes
         if: success() || failure()
         run: node qa/static-preview-browser.mjs
+      - name: Verify public educational guides in Chromium
+        if: success() || failure()
+        run: node qa/marketing-browser.mjs
       - name: Run automated synthetic tests
         if: success() || failure()
         run: npm test

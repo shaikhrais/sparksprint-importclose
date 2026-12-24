@@ -23,10 +23,10 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
 const errors=[],external=[];
 const sizes=[[320,568],[360,800],[390,844],[414,896],[600,960],[768,1024],[820,1180],[1024,768],[1280,800],[1440,960],[1920,1080]];
-const views=['Overview','Evidence requests','Operations and activity','Customer onboarding','Service layers','Review queue','Exception tasks','Review reports','Reconciliation jobs','Document verification','Landed cost','Integrations','Data workflow'];
+const views=['Overview','Master service dashboard','Evidence requests','Operations and activity','Customer onboarding','Service layers','Review queue','Exception tasks','Review reports','Reconciliation jobs','Document verification','Landed cost','Integrations','Data workflow'];
 const ready=async page=>page.waitForFunction(()=>document.querySelector('#workspace')&&!document.querySelector('#workspace').hidden&&!document.querySelector('#switch').disabled);
 const noOverflow=async(page,label)=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'horizontal overflow '+label)};
-const headings={'Overview':'Import reconciliation process','Evidence requests':'Evidence requests','Operations and activity':'Recent activity','Customer onboarding':'Controlled sample onboarding','Service layers':'Service-layer coverage','Review queue':'Review queue','Exception tasks':'Exception management','Review reports':'Review reports','Reconciliation jobs':'Reconciliation jobs','Document verification':'Document verification','Landed cost':null,'Integrations':'Five provider families','Data workflow':'Source-to-report workflow'};
+const headings={'Master service dashboard':'Choose a service or combination','Overview':'Import reconciliation process','Evidence requests':'Evidence requests','Operations and activity':'Recent activity','Customer onboarding':'Controlled sample onboarding','Service layers':'Service-layer coverage','Review queue':'Review queue','Exception tasks':'Exception management','Review reports':'Review reports','Reconciliation jobs':'Reconciliation jobs','Document verification':'Document verification','Landed cost':null,'Integrations':'Five provider families','Data workflow':'Source-to-report workflow'};
 const nav=async(page,label)=>{const menu=page.locator('#nav-toggle'),nav=page.locator('#nav');if(await menu.isVisible()&&!await nav.isVisible())await menu.click();await nav.getByRole('button',{name:label,exact:true}).click();if(await menu.isVisible()){assert.equal(await nav.isVisible(),false);assert.equal(await menu.getAttribute('aria-expanded'),'false');}if(headings[label])await page.getByRole('heading',{name:headings[label],exact:true}).waitFor();else await page.getByText('Per accepted unit',{exact:true}).first().waitFor();await page.waitForFunction(()=>!document.querySelector('#content').textContent.includes('Loading sample'));};
 try{
  for(const [width,height] of sizes){
@@ -58,6 +58,16 @@ try{
    await nav(page,'Overview');
    for(const view of views){
     await nav(page,view);
+    if(view==='Master service dashboard'){
+     assert.equal(await page.locator('.planner-service').count(),10);
+     await page.getByRole('button',{name:/Document & purchase control/}).click();await page.getByText('3 of 10 services selected',{exact:true}).waitFor();
+     await page.getByRole('button',{name:'Clear selection'}).click();await page.getByText('0 of 10 services selected',{exact:true}).waitFor();
+     await page.getByLabel('Select Warehouse reconciliation',{exact:true}).check();await page.getByText('1 of 10 services selected',{exact:true}).waitFor();
+     assert.equal(await page.locator('.planner-detail[open]').count(),1);await page.getByLabel('Illustrative monthly shipments').fill('30');await page.getByText('5 h',{exact:true}).waitFor();
+     await page.getByRole('button',{name:'Export from Canada',exact:true}).click();await page.getByText(/No time-savings estimate yet/).waitFor();assert.equal(await page.locator('.planner-estimates').count(),0);
+     assert.ok((await page.locator('.planner-docs').textContent()).includes('CERS'));
+     await page.getByRole('button',{name:'Import into Canada',exact:true}).click();await page.getByRole('button',{name:/Full import close/}).click();await page.getByText('10 of 10 services selected',{exact:true}).waitFor();
+    }
     if(view==='Service layers'){
      assert.equal(await page.locator('.service-card').count(),10);
      assert.equal(await page.locator('.service-group').count(),3);
@@ -96,5 +106,5 @@ try{
   }finally{await page.close()}
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log('PASS '+sizes.length+' viewport sizes, 25 role/page combinations each; no external requests or browser errors.');
+ console.log('PASS '+sizes.length+' viewport sizes, 27 role/page combinations each; no external requests or browser errors.');
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));rmSync(temp,{recursive:true,force:true})}
