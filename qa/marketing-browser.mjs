@@ -21,19 +21,19 @@ try{
    const links=await page.locator('.article-card h3 a').evaluateAll(els=>els.map(e=>e.getAttribute('href')));
    assert.equal(new Set(links).size,10);
    const knowledgeRoutes=['/procedures/','/document-register/','/client-data-checklist/','/import-procedure/','/export-procedure/','/monthly-reconciliation/','/secure-sharing/','/blog/','/blog/which-documents-should-an-importer-share/','/blog/why-shipment-quantities-do-not-match/'];
-   const routes=['/', '/complete-process/',...links,...knowledgeRoutes];
-   assert.equal(new Set(routes).size,22);
+   const routes=['/', '/complete-process/',...links,...knowledgeRoutes,'/icons/'];
+   assert.equal(new Set(routes).size,23);
    for(const route of routes){
     const resp=await page.goto(base+route);assert.equal(resp.status(),200,route);
     assert.equal(await page.locator('h1').count(),1,route);
     assert.equal(await page.locator('h1 > .ic-icon[aria-hidden=true]').count(),1,route);
-    assert.equal(await page.locator('.toplinks a > .ic-icon').count(),5,route);
+    assert.equal(await page.locator('.toplinks a > .ic-icon').count(),6,route);
     assert.ok(await page.locator('svg.ic-icon').count()>=8,route);
     assert.equal(await page.locator('svg.ic-icon:not([aria-hidden=true])').count(),0);
     assert.equal(await page.locator('link[rel=apple-touch-icon]').count(),1);
     await page.waitForFunction(()=>[...document.querySelectorAll('img')].filter(x=>x.loading!=='lazy').every(x=>x.complete&&x.naturalWidth>0));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,w+' '+route);
-    if(route!=='/'&&route!=='/blog/'&&route!=='/procedures/')assert.ok(await page.locator('.article .cover img').isVisible());
+    if(route!=='/'&&route!=='/blog/'&&route!=='/procedures/'&&route!=='/icons/')assert.ok(await page.locator('.article .cover img').isVisible());
     if(route==='/document-register/'){
      assert.equal(await page.locator('.public-table tbody tr').count(),41);
      assert.equal(await page.locator('.reference-detail').count(),10);
@@ -43,13 +43,25 @@ try{
      const d=page.locator('.reference-detail').first();await d.locator('summary').click();assert.ok(await d.evaluate(e=>e.open));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
+    if(route==='/icons/'){
+     const tiles=page.locator('[data-gallery-icon]');assert.equal(await tiles.count(),53);
+     const keys=await tiles.evaluateAll(els=>els.map(e=>e.getAttribute('data-gallery-icon')));
+     assert.equal(new Set(keys).size,53);
+     assert.equal(await page.locator('.icon-tile .icon-preview > svg.ic-icon').count(),53);
+     assert.equal(await page.locator('.brand-preview-grid img').count(),5);
+     assert.equal(await page.locator('.gallery-offers .panel').count(),3);
+     assert.ok(await page.getByText('© 2026 Spark Sprint Media Inc.',{exact:false}).isVisible());
+     await page.locator('.gallery-tabs a[href="#licensing"]').click();
+     assert.ok(await page.locator('#licensing').isVisible());
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
     if(route==='/procedures/')assert.equal(await page.locator('.guide-card').count(),6);
     if(route==='/blog/')assert.equal(await page.locator('.guide-card').count(),2);
     if(route==='/client-data-checklist/')assert.equal(await page.locator('.public-table').first().locator('tbody tr').count(),7);
     assert.equal(await page.locator('input[type=file],form').count(),0,route);
    }
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-   console.log('PASS marketing '+w+'x'+h+' 22 pages, original official samples, primary images, no overflow or external requests');
+   console.log('PASS marketing '+w+'x'+h+' 23 pages, original official samples, primary images, no overflow or external requests');
   }finally{await page.close()}
  }
 }finally{await browser.close();await new Promise(r=>server.close(r));rmSync(temp,{recursive:true,force:true})}

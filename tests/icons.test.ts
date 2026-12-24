@@ -40,7 +40,7 @@ test('All public pages contain accessible icons and local favicon variants witho
  const t=mkdtempSync(join(tmpdir(),'ic-icons-')),out=join(t,'site');
  try{
   const r=spawnSync(process.execPath,['marketing/build.mjs',out],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
-  const htmlFiles=readdirSync(out,{recursive:true}).filter(f=>String(f).endsWith('index.html'));assert.equal(htmlFiles.length,22);
+  const htmlFiles=readdirSync(out,{recursive:true}).filter(f=>String(f).endsWith('index.html'));assert.equal(htmlFiles.length,23);
   for(const f of htmlFiles){
    const html=readFileSync(join(out,String(f)),'utf8');
    assert.match(html,/<h1><svg class="ic-icon/);
@@ -49,5 +49,14 @@ test('All public pages contain accessible icons and local favicon variants witho
    assert.match(html,/href="\/apple-touch-icon\.png"/);
    assert.ok(!/<(?:script|form)\b/i.test(html));
   }
+  const gallery=readFileSync(join(out,"icons/index.html"),"utf8");
+  const keys=[...gallery.matchAll(/data-gallery-icon="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(keys.length,53);assert.deepEqual([...keys].sort(),Object.keys(IC_GLYPHS).sort());
+  for(const key of keys)assert.ok(gallery.includes(icMarkup(key)));
+  assert.match(gallery,/© 2026 Spark Sprint Media Inc\./);assert.match(gallery,/AI-assisted/);assert.match(gallery,/not a government copyright registration/);
+  assert.match(gallery,/not active offers/);assert.match(gallery,/Brand assets are excluded/);
+  assert.equal((gallery.match(/class="brand-preview-grid"/g)||[]).length,1);
+  const home=readFileSync(join(out,"index.html"),"utf8");assert.match(home,/href="\/icons\/"/);
+  assert.match(readFileSync(join(out,"sitemap.xml"),"utf8"),/https:\/\/sparksprint-importclose-guides\.pages\.dev\/icons\//);
  }finally{rmSync(t,{recursive:true,force:true})}
 });
