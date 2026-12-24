@@ -35,15 +35,15 @@ function costFlow(c){
  if(!Number.isSafeInteger(total)||total<=0||sum!==total)return panel('Landed cost flow',el('p','Cost components do not support a proportional flow.','empty'));
  const group=new Map();for(const x of values)group.set(x.category,(group.get(x.category)||0)+Number(x.minor));
  const entries=[...group.entries()],colors=['#176c60','#267a99','#d3a13b','#6b80c3','#ae6c44','#58716b','#a45d85'];
- const canvas=el('canvas',undefined,'sankey-canvas');canvas.width=900;canvas.height=320;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Proportional included cost components flowing into '+money(c.total_minor,c.currency)+'; values also listed below.');
+ const canvas=el('canvas',undefined,'sankey-canvas');canvas.width=720;canvas.height=180;canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Proportional included cost components flowing into '+money(c.total_minor,c.currency)+'; values also listed below.');
  const controls=el('div',undefined,'flow-legend'),detail=el('p',undefined,'muted');detail.setAttribute('aria-live','polite');let selected=-1;
- const paint=()=>{const ctx=canvas.getContext('2d');if(!ctx)return;ctx.clearRect(0,0,900,320);const totalHeight=248,left=20,right=862,gap=8,sourceHeight=totalHeight-(entries.length-1)*gap;let sy=35,ty=35;
-  entries.forEach(([category,amount],i)=>{const sh=sourceHeight*amount/total,th=sourceHeight*amount/total,color=colors[i%colors.length];ctx.globalAlpha=selected===-1||selected===i?0.88:0.16;ctx.fillStyle=color;ctx.fillRect(left,sy,14,sh);ctx.beginPath();ctx.moveTo(left+14,sy);ctx.bezierCurveTo(340,sy,530,ty,right,ty);ctx.lineTo(right,ty+th);ctx.bezierCurveTo(530,ty+th,340,sy+sh,left+14,sy+sh);ctx.closePath();ctx.fill();ctx.fillRect(right,ty,14,th);sy+=sh+gap;ty+=th;});ctx.globalAlpha=1;};
+ const paint=()=>{const ctx=canvas.getContext('2d');if(!ctx)return;ctx.clearRect(0,0,720,180);const left=22,right=682,gap=entries.length>1?Math.min(17,72/(entries.length-1)):0,sourceHeight=88;let sy=(180-sourceHeight-(entries.length-1)*gap)/2,ty=(180-sourceHeight)/2;
+  entries.forEach(([category,amount],i)=>{const sh=sourceHeight*amount/total,th=sourceHeight*amount/total,color=colors[i%colors.length];ctx.globalAlpha=selected===-1||selected===i?0.72:0.12;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(left+14,sy);ctx.bezierCurveTo(250,sy,450,ty,right,ty);ctx.lineTo(right,ty+th);ctx.bezierCurveTo(450,ty+th,250,sy+sh,left+14,sy+sh);ctx.closePath();ctx.fill();ctx.globalAlpha=selected===-1||selected===i?1:0.23;ctx.fillRect(left,sy,14,Math.max(1,sh));ctx.fillRect(right,ty,14,Math.max(1,th));sy+=sh+gap;ty+=th;});ctx.globalAlpha=1;};
  const choose=i=>{selected=i;for(const [j,b] of [...controls.children].entries())b.setAttribute('aria-pressed',String(j===i+1));detail.textContent=i<0?'Total included: '+money(c.total_minor,c.currency):phrase(entries[i][0])+': '+money(entries[i][1],c.currency)+' · '+(entries[i][1]/total*100).toFixed(1)+'% of included cost';paint()};
- controls.append(button('All included costs',()=>choose(-1),'flow-choice'));
- entries.forEach(([k,v],i)=>controls.append(button(phrase(k)+' · '+money(v,c.currency),()=>choose(i),'flow-choice')));
+ controls.append(button('All included costs',()=>choose(-1),'flow-choice flow-all'));
+ entries.forEach(([k,v],i)=>{const b=button('',()=>choose(i),'flow-choice');b.setAttribute('aria-label',phrase(k)+' · '+money(v,c.currency));const sw=el('span',undefined,'cost-swatch');sw.style.backgroundColor=colors[i%colors.length];b.append(add(el('span',undefined,'cost-key'),sw,el('span',phrase(k))),el('strong',money(v,c.currency)));controls.append(b)});
  choose(-1);
- return panel('Landed cost flow',el('p','Included components flow into the published provisional or reviewed-input total. Excluded costs are not included.'),canvas,controls,detail);
+ return add(el('section',undefined,'panel cost-panel'),add(el('div',undefined,'panel-heading'),add(el('div'),el('h2','Landed cost flow'),el('p','Included costs only · '+phrase(c.state),'muted')),button('Details',()=>changeView('cost'),'text-action')),canvas,controls,detail);
 }
 function quantityComparison(){
  const c=costRows()[0];if(!c)return panel('Quantity reconciliation',el('p','Awaiting a published sample report.','empty'));
@@ -66,6 +66,10 @@ function activityTimeline(events){
 }
 function responsiveNav(){
  const nav=$('nav'),toggle=$('nav-toggle');if(!toggle)return;
- const update=()=>{const collapsed=nav.classList.toggle('nav-collapsed');toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=collapsed?'☰ Menu':'☰ Menu'};
- toggle.addEventListener('click',update);
+ const small=()=>matchMedia('(max-width: 850px)').matches;
+ const set=expanded=>{nav.classList.toggle('nav-collapsed',!expanded);toggle.setAttribute('aria-expanded',String(expanded));};
+ toggle.addEventListener('click',()=>{if(nav.hidden)return;const expanded=nav.classList.contains('nav-collapsed');set(expanded);if(expanded){window.scrollTo({top:0,behavior:'instant'});nav.querySelector('[aria-current=page]')?.focus({preventScroll:true})}});
+ nav.addEventListener('click',e=>{if(small()&&e.target.closest('[data-view]')&&!busy){set(false);$('main').focus({preventScroll:true});}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&small()&&!nav.classList.contains('nav-collapsed')){set(false);toggle.focus()}});
+ matchMedia('(max-width: 850px)').addEventListener('change',()=>set(false));
 }

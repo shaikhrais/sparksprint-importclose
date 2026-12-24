@@ -16,13 +16,13 @@ const status=(msg='')=>$('status').textContent=msg;
 async function api(path,method='GET',payload){const r=await fetch(path,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();if(!r.ok){const e=Error(phrase(j.error));e.status=r.status;throw e}return j}
 function setBusy(v){busy=v;$('switch').disabled=v;$('persona').disabled=v;$('logout').disabled=v;$('refresh').disabled=v;$('workspace').setAttribute('aria-busy',String(v));document.querySelectorAll('[data-action]').forEach(b=>b.disabled=v||b.dataset.disabled==='true')}
 async function task(fn){if(busy)return;setBusy(true);try{await fn()}catch(e){if(e.status===401){resetWorkspace();status('Workspace session expired. Open a sample workspace again.');$('persona').focus()}else status('Action failed: '+e.message)}finally{setBusy(false)}}
-async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('jobs-nav').hidden=data.mode!=='admin';$('logout').hidden=false;$('mode').textContent=data.mode==='admin'?'ADMIN · SAMPLE PROCESSING':'CUSTOMER · SAMPLE REPORT';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Normalized sample data · as of '+data.as_of+' · no live connections';render()}
+async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('jobs-nav').hidden=data.mode!=='admin';$('logout').hidden=false;$('mode').textContent=data.mode==='admin'?'Admin workspace':'Customer workspace';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Sample records · '+data.as_of;render()}
 const reports=()=>data.reports??[];
 const rollup=()=>reports().find(r=>r.rule_group==='cost_audit')?.outputs;
 const findings=()=>reports().flatMap(r=>r.findings.map(f=>({...f,run_id:r.run_id})));
 const review=f=>data.reviews.find(r=>r.run_id===f.run_id&&r.issue_id===f.issue_id)?.state??'candidate_review';
 const costRows=()=>rollup()?.landed_costs??[];
-function changeView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});render()}
+function changeView(v){view=v;document.querySelectorAll('[data-view]').forEach(b=>{const active=b.dataset.view===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});render();window.scrollTo({top:0,behavior:'instant'})}
 function metric(title,value,note){return add(el('article',undefined,'metric'),el('span',title),el('strong',value),el('small',note))}
 function table(headers,rows){const t=el('table'),head=el('thead'),tr=el('tr');headers.forEach(h=>{const th=el('th',h);th.scope='col';tr.append(th)});head.append(tr);t.append(head);const body=el('tbody');rows.forEach(row=>{const tr=el('tr');row.forEach(item=>{const td=el('td');td.append(item instanceof Node?item:document.createTextNode(String(item??'—')));tr.append(td)});body.append(tr)});t.append(body);const wrap=add(el('div',undefined,'table-wrap'),t);wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',headers.join(', '));return wrap}
 function layersList(){
@@ -34,10 +34,24 @@ function processFlow(){const p=data.progress,steps=[['Receive files',p.staged+' 
  return add(el('div',undefined,'flow'),...steps.map(([a,b,c],i)=>add(el('div',undefined,'step'+(c?' done':'')),el('span',String(i+1),'step-number'),el('b',a),el('small',b),badge(c?'Available':'Waiting',c?'good':''))))}
 function issueTable(items){if(!items.length)return el('p',data.progress.reported?'No candidate findings in this view. Missing evidence may still require review.':'No reconciliation has run yet.','empty');
  return table(['Layer / candidate','Priority','Review status','Open'],items.map(f=>[add(el('div'),el('h3',f.title),el('span',f.rule_code+' · '+name(f.layer),'muted')),badge(f.severity==='high'?'High':'Review',f.severity==='high'?'high':'warn'),badge(review(f)==='candidate_review'?'Awaiting review':phrase(review(f)),review(f)==='reviewed'?'good':'warn'),button('View evidence',()=>openIssue(f))]))}
-function workflowVisual(){const img=el('img',undefined,'port-art');img.src='/port-illustration.png';img.alt='Illustration of a Canadian container port, warehouse and shipment documents';img.width=900;img.height=600;return add(el('div',undefined,'workflow-visual'),processFlow(),img)}
+function workflowVisual(){const img=illustration('port-illustration.png','Illustration of a Canadian container port, warehouse and shipment documents','port-art');return add(el('div',undefined,'workflow-visual'),processFlow(),img)}
+function priorityReview(){
+ const items=findings().filter(f=>f.severity==='high'),list=el('div',undefined,'priority-list');
+ for(const f of items.slice(0,5)){
+  const b=button('View evidence',()=>openIssue(f),'evidence-link');b.setAttribute('aria-label','View evidence: '+f.title);
+  list.append(add(el('article',undefined,'priority-item'),el('span',undefined,'priority-indicator'),add(el('div',undefined,'priority-description'),el('h3',f.title),add(el('div',undefined,'priority-meta'),el('span',name(f.layer)),badge(review(f)==='candidate_review'?'Awaiting review':phrase(review(f)),review(f)==='reviewed'?'good':'warn'))),b));
+ }
+ if(!items.length)list.append(el('p',data.progress.reported?'No high-priority findings in this report.':'Run reconciliation to see review findings.','empty'));
+ const open=button('View all candidates',()=>{filter='all';changeView('issues')},'text-action');
+ return add(el('section',undefined,'panel priority-panel'),add(el('div',undefined,'panel-heading'),add(el('div'),el('h2','Priority review'),el('p',items.length+' high-priority candidates · requires verification','muted')),open),list);
+}
 function overview(){
  const r=rollup(),c=costRows()[0],p=data.progress;const grid=add(el('div',undefined,'grid'),metricAction(metric('Review candidates',r?.overall_candidate_count??'—','Not confirmed losses'),'issues','Explore candidates'),metricAction(metric('Accepted units',c?num(c.accepted_qty):'—',c?.uom??'Recorded receipts'),'layers','Explore services'),metricAction(metric('Landed cost',c?money(c.total_minor,c.currency):'—',c?phrase(c.state):'Awaiting data'),'cost','Explore cost breakdown'),metricAction(metric('Cost per accepted unit',c?money(c.unit_cost_minor,c.currency):'—','Rounded minor units'),'cost','Explore unit cost'));
- return add(el('div'),grid,add(el('div',undefined,'notice'),el('strong','Sample only. '),el('span','Costs and findings require verification; no guaranteed recovery.')),panel('Import reconciliation process',workflowVisual()),add(el('div',undefined,'split dashboard-charts'),quantityComparison(),routeJourney()),costFlow(c),add(el('div',undefined,'split'),panel('Ten service layers',layersList()),panel('Priority review',issueTable(findings().filter(f=>f.severity==='high').slice(0,5)),button('View all candidates',()=>{filter='all';changeView('issues')}))),panel('Audit evidence',auditTable()));
+ grid.classList.add('overview-metrics');
+ const process=panel('Import reconciliation process',workflowVisual());process.classList.add('workflow-panel');
+ const next=data.mode==='admin'?'Open data workflow':'View service layers';process.append(button(next,()=>changeView(data.mode==='admin'?'process':'layers'),'text-action'));
+ const root=add(el('div',undefined,'overview'),grid,add(el('div',undefined,'dashboard-primary'),priorityReview(),costFlow(c)),process,add(el('div',undefined,'dashboard-charts'),quantityComparison(),routeJourney()),add(el('div',undefined,'dashboard-secondary'),panel('Ten service layers',layersList()),panel('Audit evidence',auditTable())));
+ return root;
 }
 function auditTable(){const a=rollup()?.audit_checks??[];return a.length?table(['Shipment','Evidence','Status'],a.map(r=>[r.shipment_id,phrase(r.kind),badge(phrase(r.state),r.state==='present_metadata'?'good':'warn')])):el('p','No audit checklist yet.','empty')}
 function issues(){
@@ -83,10 +97,10 @@ function resetWorkspace(){
  data=null;view='overview';filter='all';opener=null;
  if($('detail').open)$('detail').close();
  $('detail-body').replaceChildren();$('detail-title').textContent='';
- $('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('welcome').hidden=false;
+ $('workspace').hidden=true;$('nav').hidden=true;$('nav').classList.add('nav-collapsed');$('nav-toggle').setAttribute('aria-expanded','false');$('logout').hidden=true;$('welcome').hidden=false;
  $('content').replaceChildren();$('tenant').textContent='';$('mode').textContent='';$('subtitle').textContent='';
 }
-$('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');resetWorkspace();await api('/api/session','POST',{persona:$('persona').value});await refresh();changeView('overview');status('');$('main').focus()}));
+$('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');resetWorkspace();await api('/api/session','POST',{persona:$('persona').value});await refresh();changeView('overview');status('');$('main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'})}));
 $('logout').addEventListener('click',()=>task(async()=>{await api('/api/logout','POST',{});resetWorkspace();status('Sample workspace closed.');$('persona').focus()}));
 $('refresh').addEventListener('click',()=>task(async()=>{await refresh();status('Report refreshed.')}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{if(!busy)changeView(b.dataset.view)}));

@@ -27,13 +27,23 @@ const views=['Overview','Evidence requests','Operations and activity','Customer 
 const ready=async page=>page.waitForFunction(()=>document.querySelector('#workspace')&&!document.querySelector('#workspace').hidden&&!document.querySelector('#switch').disabled);
 const noOverflow=async(page,label)=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'horizontal overflow '+label)};
 const headings={'Overview':'Import reconciliation process','Evidence requests':'Evidence requests','Operations and activity':'Recent activity','Customer onboarding':'Controlled sample onboarding','Service layers':'Service-layer coverage','Review queue':'Review queue','Exception tasks':'Exception management','Review reports':'Review reports','Reconciliation jobs':'Reconciliation jobs','Document verification':'Document verification','Landed cost':null,'Integrations':'Five provider families','Data workflow':'Source-to-report workflow'};
-const nav=async(page,label)=>{await page.getByRole('button',{name:label,exact:true}).click();if(headings[label])await page.getByRole('heading',{name:headings[label],exact:true}).waitFor();else await page.getByText('Per accepted unit',{exact:true}).first().waitFor();await page.waitForFunction(()=>!document.querySelector('#content').textContent.includes('Loading sample'));};
+const nav=async(page,label)=>{const menu=page.locator('#nav-toggle'),nav=page.locator('#nav');if(await menu.isVisible()&&!await nav.isVisible())await menu.click();await nav.getByRole('button',{name:label,exact:true}).click();if(await menu.isVisible()){assert.equal(await nav.isVisible(),false);assert.equal(await menu.getAttribute('aria-expanded'),'false');}if(headings[label])await page.getByRole('heading',{name:headings[label],exact:true}).waitFor();else await page.getByText('Per accepted unit',{exact:true}).first().waitFor();await page.waitForFunction(()=>!document.querySelector('#content').textContent.includes('Loading sample'));};
 try{
  for(const [width,height] of sizes){
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:width<=600,hasTouch:width<=850});
   page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(new URL(route.request().url()).origin===base)return route.continue();external.push(route.request().url());return route.abort()});
   try{
    await page.goto(base);await ready(page);await page.getByText('CAD 23,110.00',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.port-art')?.naturalWidth===900);
+   // The previous dashboard buried the review queue below a large illustration and horizontal mobile navigation.
+   assert.equal(await page.locator('.priority-item').count(),5);
+   const layout=await page.evaluate(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {priority:rect('.priority-panel').top,workflow:rect('.workflow-panel').top,art:rect('.port-art').height,chart:rect('.sankey-canvas').height,metrics:rect('.overview-metrics').bottom,nav:document.querySelector('#nav-toggle').getBoundingClientRect().width}});
+   assert.ok(layout.priority<layout.workflow&&layout.priority>=layout.metrics-1,'priority review must precede workflow and follow metrics');
+   assert.ok(layout.art<=104&&layout.chart<=132,'art and cost chart must fit compact overview');
+   await noOverflow(page,width+'x'+height+' initial dashboard');
+   if(width<=850){assert.ok(layout.nav>=42);assert.equal(await page.locator('#nav').isVisible(),false)}
+   await page.locator('.priority-panel').getByRole('button',{name:/View evidence:/}).first().click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+   const flow=page.locator('.cost-panel');await flow.getByRole('button',{name:'goods · CAD 20,000.00'}).click();await flow.getByText(/86.5% of included cost/).waitFor();
+   await page.locator('.cost-panel').getByRole('button',{name:'All included costs'}).click();
    for(const view of views){
     await nav(page,view);
     if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);assert.equal(await page.locator('.section-art').evaluate(img=>img.getBoundingClientRect().bottom<=img.closest('.panel').getBoundingClientRect().bottom),true,'document artwork must remain within its panel');}
@@ -48,7 +58,7 @@ try{
    await page.locator('#persona').selectOption('customer-b');await page.locator('#switch').click();await ready(page);await page.getByText('CAD 16,560.00',{exact:true}).waitFor();
    for(const view of views.filter(v=>v!=='Reconciliation jobs')){await nav(page,view);if(view==='Integrations')await page.locator('.integration-card').last().waitFor();if(view==='Document verification')assert.equal(await page.locator('.sample-scan').count(),0);await noOverflow(page,width+'x'+height+' customer '+view)}
    assert.equal(await page.locator('.sample-drop-zone').count(),0);
-   if(width<=850){const menu=page.locator('#nav-toggle');await menu.click();assert.equal(await page.locator('#nav').isVisible(),false);await menu.click();assert.equal(await page.locator('#nav').isVisible(),true)}
+   if(width<=850){const menu=page.locator('#nav-toggle');assert.equal(await page.locator('#nav').isVisible(),false);await menu.click();assert.equal(await page.locator('#nav').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#nav').isVisible(),false);assert.equal(await menu.getAttribute('aria-expanded'),'false')}
    console.log('PASS static admin/customer '+width+'x'+height+' all navigation, component checks and no page overflow');
   }finally{await page.close()}
  }

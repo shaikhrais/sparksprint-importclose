@@ -187,7 +187,7 @@ try{
   try{
    await mobile.goto(base);await open(mobile,'customer-b');await mobile.getByText('CAD 16,560.00',{exact:true}).waitFor();assert.equal(await mobile.locator('.layer-row').count(),10);
    await noOverflow(mobile);await snapshot(mobile,'customer-'+width+'.png');
-   for(const nav of ['Service layers','Review queue','Exception tasks','Review reports','Document verification','Customer onboarding','Operations and activity','Evidence requests','Landed cost','Data workflow']){await mobile.getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
+   for(const nav of ['Service layers','Review queue','Exception tasks','Review reports','Document verification','Customer onboarding','Operations and activity','Evidence requests','Landed cost','Data workflow']){assert.equal(await mobile.locator('#nav').isVisible(),false);await mobile.locator('#nav-toggle').click();await mobile.locator('#nav').getByRole('button',{name:nav,exact:true}).click();assert.equal(await mobile.locator('#nav').isVisible(),false);assert.equal(await mobile.locator('[aria-current="page"]').textContent(),nav);await noOverflow(mobile);if(nav==='Landed cost')await mobile.getByText('CAD 33.12',{exact:true}).waitFor()}
    await mobile.getByRole('button',{name:'Close workspace'}).click();await mobile.locator('#welcome').waitFor();assert.equal(await mobile.locator('#content').textContent(),'');
   }finally{await mobile.close()}
  }
