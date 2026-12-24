@@ -57,6 +57,15 @@ test('All public pages contain accessible icons and local favicon variants witho
   assert.match(gallery,/not active offers/);assert.match(gallery,/Brand assets are excluded/);
   assert.equal((gallery.match(/class="brand-preview-grid"/g)||[]).length,1);
   const home=readFileSync(join(out,"index.html"),"utf8");assert.match(home,/href="\/icons\/"/);
+  assert.match(home,/Find shipment discrepancies before they become costly problems/);
+  assert.equal((home.match(/class="industry-problem"/g)||[]).length,6);
+  assert.equal((home.match(/class="shipment-step"/g)||[]).length,4);
+  assert.equal((home.match(/class="problem-example"/g)||[]).length,6);
+  const problemLinks=[...home.matchAll(/<div class="problem-services">([\s\S]*?)<\/div>/g)].flatMap(m=>[...m[1].matchAll(/href="(\/[^"]+\/)"/g)].map(x=>x[1]));
+  assert.equal(new Set(problemLinks).size,10);
+  assert.equal(problemLinks.length,10);
+  assert.match(home,/not confirmed overbilling/);assert.match(home,/not final valuation/);
+
   assert.match(readFileSync(join(out,"sitemap.xml"),"utf8"),/https:\/\/sparksprint-importclose-guides\.pages\.dev\/icons\//);
  }finally{rmSync(t,{recursive:true,force:true})}
 });

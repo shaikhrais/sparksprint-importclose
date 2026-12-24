@@ -18,6 +18,16 @@ try{
   const page=await browser.newPage({viewport:{width:w,height:h}});const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{if(new URL(r.request().url()).origin===base)return r.continue();external.push(r.request().url());return r.abort()});
   try{
    await page.goto(base);assert.equal(await page.locator('.article-card').count(),10);
+   assert.equal(await page.locator('.industry-problem').count(),6);
+   assert.equal(await page.locator('.problem-example').count(),6);
+   assert.equal(await page.locator('.shipment-step').count(),4);
+   const problems=await page.locator('.problem-services a').evaluateAll(els=>els.map(e=>e.getAttribute('href')));
+   assert.equal(problems.length,10);assert.equal(new Set(problems).size,10);
+   await page.locator('a[href="#industry-problems"]').click();
+   assert.ok(await page.locator('#industry-problems').isVisible());
+   for(const img of await page.locator('.industry-problem img').all())await img.scrollIntoViewIfNeeded();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.industry-problem img')].every(i=>i.complete&&i.naturalWidth>0));
+
    const links=await page.locator('.article-card h3 a').evaluateAll(els=>els.map(e=>e.getAttribute('href')));
    assert.equal(new Set(links).size,10);
    const knowledgeRoutes=['/procedures/','/document-register/','/client-data-checklist/','/import-procedure/','/export-procedure/','/monthly-reconciliation/','/secure-sharing/','/blog/','/blog/which-documents-should-an-importer-share/','/blog/why-shipment-quantities-do-not-match/'];
