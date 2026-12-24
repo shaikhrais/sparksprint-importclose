@@ -31,7 +31,11 @@ try{
     assert.ok(await page.locator('svg.ic-icon').count()>=8,route);
     assert.equal(await page.locator('svg.ic-icon:not([aria-hidden=true])').count(),0);
     assert.equal(await page.locator('link[rel=apple-touch-icon]').count(),1);
-    await page.waitForFunction(()=>[...document.querySelectorAll('img')].filter(x=>x.loading!=='lazy').every(x=>x.complete&&x.naturalWidth>0));
+    // Keep the decode requirement; identify the failing route/image rather than timing out silently.
+    try{await page.waitForFunction(()=>[...document.querySelectorAll('img')].filter(x=>x.loading!=='lazy').every(x=>x.complete&&x.naturalWidth>0),undefined,{timeout:10000});}catch(error){
+     const images=await page.locator('img:not([loading=lazy])').evaluateAll(els=>els.map(i=>({src:i.getAttribute('src'),complete:i.complete,naturalWidth:i.naturalWidth})));
+     throw new Error('Image decode failed '+w+' '+route+' '+JSON.stringify(images),{cause:error});
+    }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,w+' '+route);
     if(route!=='/'&&route!=='/blog/'&&route!=='/procedures/'&&route!=='/icons/')assert.ok(await page.locator('.article .cover img').isVisible());
     if(route==='/document-register/'){
