@@ -42,8 +42,10 @@ try{
      assert.equal(await page.locator('.public-table tbody tr').count(),41);
      assert.equal(await page.locator('.reference-detail').count(),10);
      assert.equal(await page.locator('.official-samples img').count(),2);
+     assert.equal(await page.locator('.official-samples a[href$="#page=46"]').count(),1);
+     assert.equal(await page.locator('.official-samples a[href$="#page=47"]').count(),1);
      for(const img of await page.locator('.official-samples img').all())await img.scrollIntoViewIfNeeded();
-     await page.waitForFunction(()=>[...document.querySelectorAll('.official-samples img')].every(i=>i.complete&&i.naturalWidth===1224));
+     await page.waitForFunction(()=>[...document.querySelectorAll('.official-samples img')].every(i=>i.complete&&i.naturalWidth===960));
      const d=page.locator('.reference-detail').first();await d.locator('summary').click();assert.ok(await d.evaluate(e=>e.open));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }

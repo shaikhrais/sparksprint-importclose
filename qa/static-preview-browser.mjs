@@ -93,9 +93,9 @@ try{
      assert.equal(await page.locator('.kb-card').count(),41);
      await page.getByLabel('Search document register').fill('BSF864');assert.ok(await page.locator('.kb-card').count()>0);await page.getByRole('heading',{name:'CARM Commercial Accounting Declaration — other types'}).waitFor();
      await page.getByRole('button',{name:'Reset filters'}).click();await page.getByLabel('Document status').selectOption('Legacy');assert.equal(await page.locator('.kb-card').count(),4);
-     await page.getByRole('button',{name:'Reset filters'}).click();await page.getByText('See actual CBSA example — BSF863',{exact:true}).click();
-     await page.locator('.trade-kb img').first().scrollIntoViewIfNeeded();await page.waitForFunction(()=>document.querySelector('.trade-kb img')?.naturalWidth===1224);
-     await page.getByText('See actual CBSA example — BSF863',{exact:true}).click();
+     await page.getByRole('button',{name:'Reset filters'}).click();await page.getByText('CAD field maps and official CBSA examples',{exact:true}).click();
+     for(const img of await page.locator('.trade-kb img').all())await img.scrollIntoViewIfNeeded();await page.waitForFunction(()=>[...document.querySelectorAll('.trade-kb img')].every(i=>i.complete&&i.naturalWidth===960));assert.equal(await page.locator('.trade-kb a[href$="#page=46"]').count()>0,true);assert.equal(await page.locator('.trade-kb a[href$="#page=47"]').count()>0,true);
+     await page.getByText('CAD field maps and official CBSA examples',{exact:true}).click();
      await page.getByLabel('Search document register').fill('CI1');await page.locator('.kb-card').first().getByText('View field layout and source').click();
      assert.ok(await page.locator('.kb-card .kb-paper-fields').first().isVisible());await page.getByRole('button',{name:'Reset filters'}).click();
     }

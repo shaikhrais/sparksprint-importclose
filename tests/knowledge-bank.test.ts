@@ -55,3 +55,22 @@ test('master register filters code aliases, group, status and trade direction wi
  assert.ok(!filter({direction:'Export'}).some(r=>r.id==='cad-c'));
  assert.equal(filter({query:'unmatched-random-token'}).length,0);
 });
+
+test('original CAD field maps replace copied sample images while preserving both direct official PDF references',()=>{
+ const portal=readFileSync(new URL('../portal/knowledge-bank.js',import.meta.url),'utf8');
+ const publicGuide=readFileSync(new URL('../marketing/knowledge-pages.mjs',import.meta.url),'utf8');
+ const builds=['../marketing/build.mjs','../qa/build-static-preview.mjs','../src/staging-package.ts','../src/portal.ts'].map(f=>readFileSync(new URL(f,import.meta.url),'utf8'));
+ for(const source of [portal,publicGuide,...builds]){
+  assert.doesNotMatch(source,/cad-official-sample-/);
+  for(const name of ['cad-field-map-overview.svg','cad-field-map-lines.svg'])assert.ok(source.includes(name),name);
+ }
+ for(const name of ['cad-field-map-overview.svg','cad-field-map-lines.svg']){
+  const svg=readFileSync(new URL('../portal/'+name,import.meta.url),'utf8');
+  assert.match(svg,/FICTIONAL FIELD MAP · NOT AN OFFICIAL FORM/);
+  assert.doesNotMatch(svg,/<image\s|<script\s|<script>/);
+ }
+ assert.ok(publicGuide.includes('#page=47'));
+ assert.ok(portal.includes('page]'));
+ assert.equal(kb.sources.cadpdf[1].split('#')[1],'page=46');
+ assert.equal(kb.records.length,41);
+});

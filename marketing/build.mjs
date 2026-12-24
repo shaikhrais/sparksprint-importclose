@@ -58,7 +58,7 @@ function serviceMain(x){
 mkdirSync(dest,{recursive:true});mkdirSync(join(dest,'assets'));
 const ids=['master',...s.map(x=>x.id),'made-in-canada'];
 for(const id of ids){const f=id+'.webp';assert.ok(existsSync(join(root,'assets',f)),f+' missing');copyFileSync(join(root,'assets',f),join(dest,'assets',f))}
-for(const f of ['cad-official-sample-header.jpg','cad-official-sample-lines.jpg'])copyFileSync(join(root,'../portal',f),join(dest,'assets',f));
+for(const f of ['cad-field-map-overview.svg','cad-field-map-lines.svg'])copyFileSync(join(root,'../portal',f),join(dest,'assets',f));
 copyFileSync(join(root,'style.css'),join(dest,'style.css'));
 for(const f of ['favicon.svg','favicon.ico','favicon-32.png','apple-touch-icon.png'])copyFileSync(join(root,'../portal',f),join(dest,f));
 const pages=new Map([['/',page('ImportClose Canada service guides','Ten import reconciliation services, document workflow and an illustrative demo.','/','master',rootMain)],['/complete-process/',page('Import and export document workflow','Understand the document reconciliation process, evidence and measured time-saving pilot.','/complete-process/','master',masterMain)]]);

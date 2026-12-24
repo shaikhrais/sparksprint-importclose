@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 960 720" role="img" aria-labelledby="title desc">
+<title id="title">Declaration overview</title>
+<desc id="desc">Understand how declaration records connect.. Independent fictional training diagram, not an official declaration.</desc>
+<rect width="960" height="720" rx="26" fill="#edf5f2"/><rect x="20" y="20" width="920" height="680" rx="22" fill="white" stroke="#c7dcd5" stroke-width="2"/>
+<rect x="20" y="20" width="920" height="150" rx="22" fill="#133c48"/>
+<g font-family="Arial, sans-serif"><text x="58" y="62" fill="#b7ded1" font-size="21" font-weight="700">IMPORTCLOSE  /  EDUCATION SERIES</text>
+<text x="58" y="109" fill="white" font-size="36" font-weight="700">Declaration overview</text>
+<text x="58" y="143" fill="#e3f4ef" font-size="22">Understand how declaration records connect.</text>
+<rect x="57" y="194" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="89" cy="226" r="17" fill="#176c5d"/><text x="89" y="232" text-anchor="middle" font-size="17" fill="white" font-weight="700">1</text>
+<text x="118" y="233" fill="#133c48" font-size="23" font-weight="700">Declaration reference</text>
+<text x="77" y="275" fill="#115a4c" font-size="22" font-weight="700">Example: DEMO-CAD-001</text>
+<text x="77" y="313" fill="#364a50" font-size="20">Connect the declaration to its</text>
+<text x="77" y="340" fill="#364a50" font-size="20">supporting shipment records.</text>
+<rect x="498" y="194" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="530" cy="226" r="17" fill="#176c5d"/><text x="530" y="232" text-anchor="middle" font-size="17" fill="white" font-weight="700">2</text>
+<text x="559" y="233" fill="#133c48" font-size="23" font-weight="700">Importer and shipment</text>
+<text x="518" y="275" fill="#115a4c" font-size="22" font-weight="700">Example: DEMO-IMPORTER</text>
+<text x="518" y="313" fill="#364a50" font-size="20">Keep authorized identity and</text>
+<text x="518" y="340" fill="#364a50" font-size="20">shipment references consistent.</text>
+<rect x="57" y="397" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="89" cy="429" r="17" fill="#176c5d"/><text x="89" y="435" text-anchor="middle" font-size="17" fill="white" font-weight="700">3</text>
+<text x="118" y="436" fill="#133c48" font-size="23" font-weight="700">Dates and version</text>
+<text x="77" y="478" fill="#115a4c" font-size="22" font-weight="700">Example: revision 02</text>
+<text x="77" y="516" fill="#364a50" font-size="20">Review the applicable version</text>
+<text x="77" y="543" fill="#364a50" font-size="20">and relevant reporting period.</text>
+<rect x="498" y="397" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="530" cy="429" r="17" fill="#176c5d"/><text x="530" y="435" text-anchor="middle" font-size="17" fill="white" font-weight="700">4</text>
+<text x="559" y="436" fill="#133c48" font-size="23" font-weight="700">Recorded totals</text>
+<text x="518" y="478" fill="#115a4c" font-size="22" font-weight="700">Example: recorded duty / tax</text>
+<text x="518" y="516" fill="#364a50" font-size="20">Compare declared charges with</text>
+<text x="518" y="543" fill="#364a50" font-size="20">statement and ledger evidence.</text>
+<rect x="57" y="619" width="846" height="51" rx="12" fill="#f7ecd5"/><text x="480" y="650" text-anchor="middle" fill="#674d20" font-size="21" font-weight="700">FICTIONAL FIELD MAP · NOT AN OFFICIAL FORM</text>
+</g></svg>

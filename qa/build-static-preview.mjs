@@ -94,7 +94,7 @@ const headers="/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Typ
 assert.ok(!/<script[^>]+src=/.test(html));assert.ok(!/<link[^>]+rel="stylesheet"/.test(html));assert.ok(html.includes('Hosted synthetic rehearsal'));assert.ok(!Object.values(cookies).some(c=>html.includes(c)));
 mkdirSync(out,{mode:0o700});
 writeFileSync(join(out,'index.html'),html,{flag:'wx'});writeFileSync(join(out,'_headers'),headers,{flag:'wx'});writeFileSync(join(out,'robots.txt'),'User-agent: *\nDisallow: /\n',{flag:'wx'});
-const visualAssets=['favicon.svg','favicon.ico','favicon-32.png','apple-touch-icon.png','port-illustration.png','made-in-canada.webp','document-illustration.png','integration-illustration.png','cad-official-sample-header.jpg','cad-official-sample-lines.jpg'];
+const visualAssets=['favicon.svg','favicon.ico','favicon-32.png','apple-touch-icon.png','port-illustration.png','made-in-canada.webp','document-illustration.png','integration-illustration.png','cad-field-map-overview.svg','cad-field-map-lines.svg'];
 for(const f of visualAssets)copyFileSync(join(root,'portal',f),join(out,f));
 for(const [f,b] of scanAssets)writeFileSync(join(out,f),b,{flag:'wx'});
 console.log(JSON.stringify({synthetic_only:true,out,files:['index.html','_headers','robots.txt',...visualAssets,...scanAssets.keys()].map(name=>({name,sha256:hash(readFileSync(join(out,name)))})),phases:8,connectorFamilies:5,sourceFiles:32,canonicalRows:Object.values(payload.integrations).reduce((n,r)=>n+r.canonical_rows,0),liveConnections:false},null,2));

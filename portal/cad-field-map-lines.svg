@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 960 720" role="img" aria-labelledby="title desc">
+<title id="title">Commodity line overview</title>
+<desc id="desc">Understand how invoice lines support review.. Independent fictional training diagram, not an official declaration.</desc>
+<rect width="960" height="720" rx="26" fill="#edf5f2"/><rect x="20" y="20" width="920" height="680" rx="22" fill="white" stroke="#c7dcd5" stroke-width="2"/>
+<rect x="20" y="20" width="920" height="150" rx="22" fill="#133c48"/>
+<g font-family="Arial, sans-serif"><text x="58" y="62" fill="#b7ded1" font-size="21" font-weight="700">IMPORTCLOSE  /  EDUCATION SERIES</text>
+<text x="58" y="109" fill="white" font-size="36" font-weight="700">Commodity line overview</text>
+<text x="58" y="143" fill="#e3f4ef" font-size="22">Understand how invoice lines support review.</text>
+<rect x="57" y="194" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="89" cy="226" r="17" fill="#176c5d"/><text x="89" y="232" text-anchor="middle" font-size="17" fill="white" font-weight="700">1</text>
+<text x="118" y="233" fill="#133c48" font-size="23" font-weight="700">Invoice reference</text>
+<text x="77" y="275" fill="#115a4c" font-size="22" font-weight="700">Example: INV-DEMO-01</text>
+<text x="77" y="313" fill="#364a50" font-size="20">Trace an item to the approved</text>
+<text x="77" y="340" fill="#364a50" font-size="20">commercial invoice.</text>
+<rect x="498" y="194" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="530" cy="226" r="17" fill="#176c5d"/><text x="530" y="232" text-anchor="middle" font-size="17" fill="white" font-weight="700">2</text>
+<text x="559" y="233" fill="#133c48" font-size="23" font-weight="700">Goods and quantity</text>
+<text x="518" y="275" fill="#115a4c" font-size="22" font-weight="700">Example: 100 sample units</text>
+<text x="518" y="313" fill="#364a50" font-size="20">Check descriptions, units and</text>
+<text x="518" y="340" fill="#364a50" font-size="20">quantities against evidence.</text>
+<rect x="57" y="397" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="89" cy="429" r="17" fill="#176c5d"/><text x="89" y="435" text-anchor="middle" font-size="17" fill="white" font-weight="700">3</text>
+<text x="118" y="436" fill="#133c48" font-size="23" font-weight="700">Origin and classification</text>
+<text x="77" y="478" fill="#115a4c" font-size="22" font-weight="700">Example: verify with broker</text>
+<text x="77" y="516" fill="#364a50" font-size="20">Retain supporting evidence; do</text>
+<text x="77" y="543" fill="#364a50" font-size="20">not infer a code or eligibility.</text>
+<rect x="498" y="397" width="404" height="181" rx="16" fill="#f3f8f6" stroke="#c4ddd3" stroke-width="2"/>
+<circle cx="530" cy="429" r="17" fill="#176c5d"/><text x="530" y="435" text-anchor="middle" font-size="17" fill="white" font-weight="700">4</text>
+<text x="559" y="436" fill="#133c48" font-size="23" font-weight="700">Value and recorded charges</text>
+<text x="518" y="478" fill="#115a4c" font-size="22" font-weight="700">Example: review recorded fields</text>
+<text x="518" y="516" fill="#364a50" font-size="20">Compare the source amounts;</text>
+<text x="518" y="543" fill="#364a50" font-size="20">do not calculate duty here.</text>
+<rect x="57" y="619" width="846" height="51" rx="12" fill="#f7ecd5"/><text x="480" y="650" text-anchor="middle" fill="#674d20" font-size="21" font-weight="700">FICTIONAL FIELD MAP · NOT AN OFFICIAL FORM</text>
+</g></svg>
