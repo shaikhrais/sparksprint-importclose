@@ -87,14 +87,14 @@ const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 html=html.replace('<head>','<head><meta name="robots" content="noindex,nofollow,noarchive"><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
 html=html.replace('<link rel="stylesheet" href="/style.css">','<style>'+read('style.css')+'</style><script>'+replay+'</script>');
 html=html.replace(/<script src="\/[^"]+" defer><\/script>/g,'');
-const scripts=['ocr-review.js','exceptions.js','review-exports.js','reconciliation-jobs.js','onboarding.js','operations.js','evidence-requests.js','components.js','service-planner.js','app.js'];
+const scripts=['ocr-review.js','exceptions.js','review-exports.js','reconciliation-jobs.js','onboarding.js','operations.js','evidence-requests.js','components.js','service-planner.js','knowledge-bank.js','app.js'];
 html=html.replace('Local sample workspace','Hosted synthetic staging').replace('<main id="main" tabindex="-1">','<main id="main" tabindex="-1"><div class="demo-banner"><strong>Hosted synthetic rehearsal</strong><span>Fictional data only. Temporary changes; no live connections or authentication.</span></div>');
 html=html.replace('</body>','<script>'+scripts.map(read).join('\n')+'\n'+readFileSync(join(root,'qa/preview-ui.js'),'utf8')+'\n$(\'persona\').value="admin-a";$(\'switch\').click();</script></body>');
 const headers="/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  X-Frame-Options: DENY\n  Cache-Control: no-store\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: "+csp+"; frame-ancestors 'none'\n";
 assert.ok(!/<script[^>]+src=/.test(html));assert.ok(!/<link[^>]+href=/.test(html));assert.ok(html.includes('Hosted synthetic rehearsal'));assert.ok(!Object.values(cookies).some(c=>html.includes(c)));
 mkdirSync(out,{mode:0o700});
 writeFileSync(join(out,'index.html'),html,{flag:'wx'});writeFileSync(join(out,'_headers'),headers,{flag:'wx'});writeFileSync(join(out,'robots.txt'),'User-agent: *\nDisallow: /\n',{flag:'wx'});
-const visualAssets=['port-illustration.png','made-in-canada.webp','document-illustration.png','integration-illustration.png'];
+const visualAssets=['port-illustration.png','made-in-canada.webp','document-illustration.png','integration-illustration.png','cad-official-sample-header.jpg','cad-official-sample-lines.jpg'];
 for(const f of visualAssets)copyFileSync(join(root,'portal',f),join(out,f));
 for(const [f,b] of scanAssets)writeFileSync(join(out,f),b,{flag:'wx'});
 console.log(JSON.stringify({synthetic_only:true,out,files:['index.html','_headers','robots.txt',...visualAssets,...scanAssets.keys()].map(name=>({name,sha256:hash(readFileSync(join(out,name)))})),phases:8,connectorFamilies:5,sourceFiles:32,canonicalRows:Object.values(payload.integrations).reduce((n,r)=>n+r.canonical_rows,0),liveConnections:false},null,2));
