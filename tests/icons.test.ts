@@ -69,3 +69,12 @@ test('All public pages contain accessible icons and local favicon variants witho
   assert.match(readFileSync(join(out,"sitemap.xml"),"utf8"),/https:\/\/sparksprint-importclose-guides\.pages\.dev\/icons\//);
  }finally{rmSync(t,{recursive:true,force:true})}
 });
+
+// Public content is verified in the source checkout, not the runtime-only candidate.
+test('Public CAD field-map assets and original official PDF references remain in the guide build',()=>{
+ for(const source of [read('marketing/knowledge-pages.mjs'),read('marketing/build.mjs')]){
+  assert.doesNotMatch(source,/cad-official-sample-/);
+  for(const name of ['cad-field-map-overview.svg','cad-field-map-lines.svg'])assert.ok(source.includes(name),name);
+ }
+ assert.ok(read('marketing/knowledge-pages.mjs').includes('#page=47'));
+});
