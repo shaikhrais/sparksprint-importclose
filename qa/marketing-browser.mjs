@@ -9,7 +9,7 @@ import {createServer} from 'node:http';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const temp=mkdtempSync(join(tmpdir(),'importclose-guides-')),path=join(temp,'site');
 const build=spawnSync(process.execPath,['marketing/build.mjs',path],{encoding:'utf8',timeout:20000});assert.equal(build.status,0,build.stderr);
-const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.xml':'application/xml','.txt':'text/plain'};
+const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.xml':'application/xml','.txt':'text/plain'};
 const server=createServer((req,res)=>{let name=resolve(path,'.'+new URL(req.url,'http://local').pathname);if(!name.startsWith(path+ '/')&&name!==path){res.writeHead(404);res.end();return}if(existsSync(name)&&statSync(name).isDirectory())name=join(name,'index.html');if(!existsSync(name)||!Object.hasOwn(contentType,extname(name))){res.writeHead(404);res.end();return}res.writeHead(200,{'Content-Type':contentType[extname(name)]});res.end(readFileSync(name))});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
@@ -26,6 +26,11 @@ try{
    for(const route of routes){
     const resp=await page.goto(base+route);assert.equal(resp.status(),200,route);
     assert.equal(await page.locator('h1').count(),1,route);
+    assert.equal(await page.locator('h1 > .ic-icon[aria-hidden=true]').count(),1,route);
+    assert.equal(await page.locator('.toplinks a > .ic-icon').count(),5,route);
+    assert.ok(await page.locator('svg.ic-icon').count()>=8,route);
+    assert.equal(await page.locator('svg.ic-icon:not([aria-hidden=true])').count(),0);
+    assert.equal(await page.locator('link[rel=apple-touch-icon]').count(),1);
     await page.waitForFunction(()=>[...document.querySelectorAll('img')].filter(x=>x.loading!=='lazy').every(x=>x.complete&&x.naturalWidth>0));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,w+' '+route);
     if(route!=='/'&&route!=='/blog/'&&route!=='/procedures/')assert.ok(await page.locator('.article .cover img').isVisible());

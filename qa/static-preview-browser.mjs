@@ -15,7 +15,7 @@ const assets=new Set(readdirSync(path));
 const header=readFileSync(join(path,'_headers'),'utf8').split('\n').find(s=>s.includes('Content-Security-Policy:')).trim().split(': ').slice(1).join(': ');
 const server=createServer((req,res)=>{
  const name=req.url==='/'?'index.html':req.url?.slice(1);if(!assets.has(name)||!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return}
- res.writeHead(200,{'Content-Type':name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':'text/html; charset=utf-8','Content-Security-Policy':header});
+ res.writeHead(200,{'Content-Type':name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':'text/html; charset=utf-8','Content-Security-Policy':header});
  res.end(readFileSync(join(path,name)));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -34,6 +34,9 @@ try{
   page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{if(new URL(route.request().url()).origin===base)return route.continue();external.push(route.request().url());return route.abort()});
   try{
    await page.goto(base);await ready(page);await page.getByText('CAD 23,110.00',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.port-art')?.naturalWidth===900);
+   await page.waitForFunction(()=>[...document.querySelectorAll('#nav button')].every(b=>b.querySelector(':scope > .ic-icon')));
+   assert.equal(await page.locator('.overview-metrics .metric > span > .ic-icon').count(),4);
+   assert.equal(await page.locator('link[rel=apple-touch-icon]').count(),1);
    // The previous dashboard buried the review queue below a large illustration and horizontal mobile navigation.
    assert.equal(await page.locator('.priority-item').count(),5);
    const layout=await page.evaluate(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect();return {priority:rect('.priority-panel').top,workflow:rect('.workflow-panel').top,art:rect('.port-art').height,chart:rect('.sankey-canvas').height,metrics:rect('.overview-metrics').bottom,nav:document.querySelector('#nav-toggle').getBoundingClientRect().width}});
@@ -58,8 +61,11 @@ try{
    await nav(page,'Overview');
    for(const view of views){
     await nav(page,view);
+    assert.ok(await page.locator('#content .ic-icon').count()>0,view);
+    assert.equal(await page.locator('#content .ic-icon:not([aria-hidden=true])').count(),0,view);
     if(view==='Master service dashboard'){
      assert.equal(await page.locator('.planner-service').count(),10);
+     assert.equal(new Set(await page.locator('.planner-service strong > .ic-icon').evaluateAll(x=>x.map(v=>v.getAttribute('data-icon')))).size,10);
      await page.getByRole('button',{name:/Document & purchase control/}).click();await page.getByText('3 of 10 services selected',{exact:true}).waitFor();
      await page.getByRole('button',{name:'Clear selection'}).click();await page.getByText('0 of 10 services selected',{exact:true}).waitFor();
      await page.getByLabel('Select Warehouse reconciliation',{exact:true}).check();await page.getByText('1 of 10 services selected',{exact:true}).waitFor();
@@ -95,6 +101,7 @@ try{
     }
     if(view==='Service layers'){
      assert.equal(await page.locator('.service-card').count(),10);
+     assert.equal(new Set(await page.locator('.service-card h3 > .ic-icon').evaluateAll(x=>x.map(v=>v.getAttribute('data-icon')))).size,10);
      assert.equal(await page.locator('.service-group').count(),3);
      if(width>=1280){const tops=await page.locator('.service-card').evaluateAll(nodes=>nodes.map(n=>Math.round(n.getBoundingClientRect().top)));assert.equal(tops.filter(t=>t===tops[0]).length,4);}
      await page.locator('.service-group').first().click();await page.getByText('3 of 10 services',{exact:true}).waitFor();assert.equal(await page.locator('.service-card:visible').count(),3);

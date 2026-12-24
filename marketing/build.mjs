@@ -6,6 +6,26 @@ import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 import {knowledgePages} from './knowledge-pages.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
+const {icMarkup,icName,IC_ROUTES}=runInNewContext(readFileSync(join(root,'../portal/icons.js'),'utf8')+'\n({icMarkup,icName,IC_ROUTES})');
+// Decorate static authored HTML at build time: no browser scripting or new network calls.
+// Existing link labels and headings remain unchanged, including original document links.
+const plain=html=>html.replace(/<[^>]+>/g,' ').replaceAll('&amp;','&').replace(/\s+/g,' ').trim();
+function decoratePublic(html,route){
+ html=html.replace(/<(h[123]|summary)([^>]*)>([\s\S]*?)<\/\1>/g,(all,tag,attrs,inner)=>{
+  if(/<a\b/.test(inner))return all;
+  return '<'+tag+attrs+'>'+icMarkup(tag==='h1'?(IC_ROUTES[route]??icName(plain(inner))):icName(plain(inner)))+inner+'</'+tag+'>';
+ });
+ html=html.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/g,(all,attrs,inner)=>{
+  if(/<(?:img|svg)\b/.test(inner)||!plain(inner))return all;
+  const href=attrs.match(/href="([^"]*)"/)?.[1]??'';
+  return '<a'+attrs+'>'+icMarkup(icName(plain(inner),href))+inner+'</a>';
+ });
+ html=html.replace(/<div class="metric"><b>(.*?)<\/b><span>(.*?)<\/span><\/div>/g,(_all,v,label)=>'<div class="metric">'+icMarkup(icName(plain(label)))+'<b>'+v+'</b><span>'+label+'</span></div>');
+ html=html.replace(/<article class="phase"><strong>(.*?)<\/strong>/g,(_all,label)=>'<article class="phase"><strong>'+icMarkup(icName(plain(label)))+label+'</strong>');
+ html=html.replace(/<p class="notice">/g,'<p class="notice">'+icMarkup('info'));
+ return html;
+}
+
 const catalog=runInNewContext(readFileSync(join(root,'../portal/service-planner.js'),'utf8')+'\n({SERVICE_CATALOG,SERVICE_COMBOS,TRADE_DOCS,TRADE_SOURCES})');
 const {SERVICE_CATALOG:s, SERVICE_COMBOS:bundles,TRADE_DOCS:docs,TRADE_SOURCES:sources}=catalog;
 const knowledge=runInNewContext(readFileSync(join(root,'../portal/knowledge-bank.js'),'utf8')+'\n({kb:TRADE_KB,rows:masterTradeRows(TRADE_KB.records),groups:MASTER_TRADE_GROUPS})');
@@ -19,7 +39,7 @@ const image=id=>'/assets/'+id+'.webp';
 const groupTitle={procure:'Order & documentation',delivery:'Delivery, customs & quality',close:'Financial close & audit'};
 const sourceList=(indices=[0,1,2,3,4])=>'<ul class="sources">'+indices.map(i=>'<li><a href="'+esc(sources[i][1])+'">'+esc(sources[i][0])+'</a></li>').join('')+'</ul>';
 const groupOf=id=>s.find(x=>x.id===id)?.group;
-const page=(title,desc,route,cover,main)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+' | Spark Sprint Media</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+domain+route+'"><meta property="og:type" content="'+(route==='/'?'website':'article')+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+domain+route+'"><meta property="og:image" content="'+domain+image(cover)+'"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/assets/made-in-canada.webp" type="image/webp"></head><body><header><div class="header-inner"><a class="brand" href="/"><img src="/assets/made-in-canada.webp" width="46" height="46" alt="Made in Canada brand medallion"><span><b>ImportClose Canada</b><small>SPARK SPRINT MEDIA INC.</small></span></a><nav class="toplinks" aria-label="Main"><a href="/">Services</a><a href="/procedures/">Procedures</a><a href="/document-register/">Documents</a><a href="/blog/">Blog</a><a href="'+demo+'">Demo</a></nav></div></header><main class="wrap">'+main+'</main><footer>ImportClose Canada · Spark Sprint Media Inc. · Hamilton, Ontario<br><a href="https://sparksprint.ca/">Spark Sprint Media</a> · <a href="'+demo+'">Fictional sample workspace</a><br>Educational material only; no brokerage, filing, accounting advice or guaranteed savings.</footer></body></html>';
+const page=(title,desc,route,cover,main)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(title)+' | Spark Sprint Media</title><meta name="description" content="'+esc(desc)+'"><link rel="canonical" href="'+domain+route+'"><meta property="og:type" content="'+(route==='/'?'website':'article')+'"><meta property="og:title" content="'+esc(title)+'"><meta property="og:description" content="'+esc(desc)+'"><meta property="og:url" content="'+domain+route+'"><meta property="og:image" content="'+domain+image(cover)+'"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32"><link rel="apple-touch-icon" href="/apple-touch-icon.png"></head><body><header><div class="header-inner"><a class="brand" href="/"><img class="brand-logo" src="/favicon.svg" width="46" height="46" alt=""><span><b>ImportClose Canada</b><small>SPARK SPRINT MEDIA INC.</small></span><img class="brand-medal" src="/assets/made-in-canada.webp" width="38" height="38" alt="Made in Canada brand medallion"></a><nav class="toplinks" aria-label="Main"><a href="/">Services</a><a href="/procedures/">Procedures</a><a href="/document-register/">Documents</a><a href="/blog/">Blog</a><a href="'+demo+'">Demo</a></nav></div></header><main class="wrap">'+main+'</main><footer>ImportClose Canada · Spark Sprint Media Inc. · Hamilton, Ontario<br><a href="https://sparksprint.ca/">Spark Sprint Media</a> · <a href="'+demo+'">Fictional sample workspace</a><br>Educational material only; no brokerage, filing, accounting advice or guaranteed savings.</footer></body></html>';
 const figure=id=>'<figure class="cover"><img src="'+image(id)+'" width="1200" height="800" alt="'+esc(id==='master'?'Illustration of an import operations team at a warehouse workstation':s.find(x=>x.id===id).title+' editorial illustration')+'" fetchpriority="high"><figcaption>AI-generated editorial illustration, not a real customer, employee or testimonial.</figcaption></figure>';
 const byline='<p class="byline">By <a href="https://sparksprint.ca/">Spark Sprint Media Inc.</a> · Published <time datetime="'+date+'">'+dateLabel+'</time></p>';
 const toc=items=>'<nav class="toc" aria-label="On this page"><strong>In this guide</strong><ol>'+items.map(([id,t])=>'<li><a href="#'+id+'">'+esc(t)+'</a></li>').join('')+'</ol></nav>';
@@ -39,13 +59,14 @@ const ids=['master',...s.map(x=>x.id),'made-in-canada'];
 for(const id of ids){const f=id+'.webp';assert.ok(existsSync(join(root,'assets',f)),f+' missing');copyFileSync(join(root,'assets',f),join(dest,'assets',f))}
 for(const f of ['cad-official-sample-header.jpg','cad-official-sample-lines.jpg'])copyFileSync(join(root,'../portal',f),join(dest,'assets',f));
 copyFileSync(join(root,'style.css'),join(dest,'style.css'));
+for(const f of ['favicon.svg','favicon.ico','favicon-32.png','apple-touch-icon.png'])copyFileSync(join(root,'../portal',f),join(dest,f));
 const pages=new Map([['/',page('ImportClose Canada service guides','Ten import reconciliation services, document workflow and an illustrative demo.','/','master',rootMain)],['/complete-process/',page('Import and export document workflow','Understand the document reconciliation process, evidence and measured time-saving pilot.','/complete-process/','master',masterMain)]]);
 for(const x of s)pages.set(slug(x.id),page(x.article,x.question,slug(x.id),x.id,serviceMain(x)));
 const kbPages=knowledgePages({...knowledge,esc,figure,byline,info,cta});
 for(const p of kbPages){assert.ok(!pages.has(p.route),'Duplicate public route');pages.set(p.route,page(p.title,p.desc,p.route,p.cover,p.main))}
-for(const [route,html] of pages){const dir=join(dest,route.slice(1));mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'index.html'),html);assert.match(html,/<meta name="description"/);assert.equal((html.match(/<h1>/g)||[]).length,1);assert.ok(!html.includes('/api/'));assert.ok(html.includes('Fictional')||html.includes('fictional'))}
+for(const [route,raw] of pages){const html=decoratePublic(raw,route);pages.set(route,html);const dir=join(dest,route.slice(1));mkdirSync(dir,{recursive:true});writeFileSync(join(dir,'index.html'),html);assert.match(html,/<meta name="description"/);assert.equal((html.match(/<h1>/g)||[]).length,1);assert.ok(!html.includes('/api/'));assert.ok(html.includes('Fictional')||html.includes('fictional'))}
 for(const [route,html] of pages){for(const match of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)){const target=match[1];assert.ok(target==='/'||pages.has(target)||existsSync(join(dest,target.slice(1))),route+' missing '+target)}}
 writeFileSync(join(dest,'sitemap.xml'),'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+[...pages.keys()].map(p=>'<url><loc>'+domain+p+'</loc><lastmod>'+(kbPages.some(k=>k.route===p)||p==='/'?'2026-12-24':date)+'</lastmod></url>').join('')+'</urlset>');
 writeFileSync(join(dest,'robots.txt'),'User-agent: *\nAllow: /\nSitemap: '+domain+'/sitemap.xml\n');
 writeFileSync(join(dest,'_headers'),"/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\n");
-console.log('Verified '+pages.size+' public HTML pages, '+(ids.length+2)+' image assets, all internal links and no API access. Output '+dest);
+console.log('Verified '+pages.size+' public HTML pages, '+(ids.length+6)+' image assets, all internal links and no API access. Output '+dest);

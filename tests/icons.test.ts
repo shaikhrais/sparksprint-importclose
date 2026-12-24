@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,rmSync,readdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runInNewContext} from 'node:vm';
+import {spawnSync} from 'node:child_process';
+const read=(p:string)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const {IC_GLYPHS,IC_ROUTES,IC_SERVICE,IC_VIEW,icMarkup,icName}=runInNewContext(read('portal/icons.js')+'\n({IC_GLYPHS,IC_ROUTES,IC_SERVICE,IC_VIEW,icMarkup,icName})');
+test('Original icon registry gives each service and dashboard navigation its own visual identifier',()=>{
+ assert.ok(Object.keys(IC_GLYPHS).length>=45);
+ assert.equal(new Set(Object.values(IC_SERVICE)).size,10);
+ assert.ok(Object.values(IC_VIEW).every(k=>Object.hasOwn(IC_GLYPHS,k)));
+ assert.ok(Object.values(IC_ROUTES).every(k=>Object.hasOwn(IC_GLYPHS,k)));
+ for(const [label,key] of Object.entries(IC_SERVICE))assert.equal(icName(label),key);
+ assert.equal(icName('View evidence'), 'evidence');
+ assert.equal(icName('Refresh report'),'refresh');
+ assert.equal(icName('Secure sharing'), 'secure');
+ assert.equal(icName('Anything','/export-procedure/'),'export');
+});
+test('All generated SVG pictograms are decorative, local, and restricted to fixed geometry',()=>{
+ for(const key of Object.keys(IC_GLYPHS)){
+  const svg=icMarkup(key);assert.match(svg,/aria-hidden="true" focusable="false"/);
+  assert.match(svg,/viewBox="0 0 24 24"/);
+  assert.ok(!/<(?:script|image|use|foreignObject)\b|\bon\w+=|\bhref=/i.test(svg));assert.ok(svg.includes('data-icon="'+key+'"'));
+ }
+ assert.equal(icMarkup('"><script>bad</script>'),icMarkup('info'));
+});
+test('Favicon variants carry actual PNG/ICO signatures and correct sizes',()=>{
+ for(const [filename,size] of [['favicon-32.png',32],['apple-touch-icon.png',180]] as const){
+  const bytes=readFileSync(new URL('../portal/'+filename,import.meta.url));
+  assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+ }
+ const ico=readFileSync(new URL('../portal/favicon.ico',import.meta.url));
+ assert.equal(ico.readUInt16LE(2),1);assert.equal(ico.readUInt16LE(4),3);
+ assert.match(read('portal/favicon.svg'),/viewBox="0 0 64 64"/);
+});
+test('All public pages contain accessible icons and local favicon variants without scripts or forms',()=>{
+ const t=mkdtempSync(join(tmpdir(),'ic-icons-')),out=join(t,'site');
+ try{
+  const r=spawnSync(process.execPath,['marketing/build.mjs',out],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
+  const htmlFiles=readdirSync(out,{recursive:true}).filter(f=>String(f).endsWith('index.html'));assert.equal(htmlFiles.length,22);
+  for(const f of htmlFiles){
+   const html=readFileSync(join(out,String(f)),'utf8');
+   assert.match(html,/<h1><svg class="ic-icon/);
+   assert.ok((html.match(/data-icon=/g)||[]).length>=8);
+   assert.match(html,/href="\/favicon\.svg"/);
+   assert.match(html,/href="\/apple-touch-icon\.png"/);
+   assert.ok(!/<(?:script|form)\b/i.test(html));
+  }
+ }finally{rmSync(t,{recursive:true,force:true})}
+});
