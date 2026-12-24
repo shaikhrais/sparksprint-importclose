@@ -336,3 +336,88 @@ footer {font-size:11px;color:var(--muted);text-align:center;padding:12px;border-
  .section-art {width:90px}
  .panel-heading h2 {font-size:15px}
 }
+
+/* 2026-12-23 audit: operational hierarchy, actionable service cards and readable controls. */
+#page-title:focus {outline:none}
+.pagehead #tenant {font-size:13px;color:var(--ink);font-weight:650;margin-top:5px}
+.pagehead #subtitle {margin-top:2px}
+.count small {display:block;font-size:9px;font-weight:500;color:var(--muted)}
+.service-group {border-top:1px solid var(--line);padding-top:18px;margin-top:20px}
+.service-group-intro {display:grid;grid-template-columns:160px minmax(0,1fr);gap:18px;align-items:center;margin-bottom:16px;padding:12px;background:#f1f6f5;border-radius:10px}
+.service-group-intro h2 {font-size:19px;margin:0 0 4px;color:#144e48}
+.service-art {width:100%;height:auto;max-height:115px;object-fit:contain;border-radius:8px;display:block}
+.service-cards {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.service-card {display:flex;flex-direction:column;min-width:0;border:1px solid #d1dfe0;border-radius:10px;background:#fff;padding:16px;scroll-margin-top:85px}
+.service-selected {border:2px solid #26786b;box-shadow:0 0 0 3px #dceee9}
+.service-card h3 {font-size:16px;line-height:1.35;overflow-wrap:anywhere;margin:0}
+.service-card h3:focus {outline:none}
+.service-card p {font-size:13px}
+.service-card-top {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.service-stats {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0 13px}
+.service-stats>div {padding:9px 10px;background:#f3f6f8;border-radius:7px}
+.service-stats strong {display:block;font-size:22px;font-weight:750;font-variant-numeric:tabular-nums}
+.service-stats small {display:block;color:var(--muted);font-size:11px}
+.service-inputs {border-top:1px solid var(--line);padding-top:10px;font-size:12px}
+.service-inputs>strong {color:#496277}
+.service-actions {display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:auto;padding-top:12px}
+.service-actions button {flex:1 1 auto;min-width:0}
+.workflow-panel>.primary {margin-top:12px}
+.cost-value {display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;text-align:right}
+.cost-value small {font-variant-numeric:tabular-nums;color:var(--muted);min-width:42px;font-size:11px}
+.filter-field {flex:1 1 140px}
+.filter-field:nth-child(2) {flex:2 1 200px}
+.filter-field input,.filter-field select {width:100%}
+.grid-controls {align-items:end}
+.grid-controls input {flex:auto}
+.grid-controls>.secondary {align-self:end}
+.metric-link,.evidence-link,.text-action {font-size:13px}
+.nav-btn {font-size:13px}
+.layer-row button {font-size:13px}
+.pill {font-size:11px}
+.priority-description h3 {font-size:14px}
+.flow-choice {font-size:12px}
+#status:not(:empty) {overflow-wrap:anywhere}
+#status:not(:empty):focus {outline:2px solid var(--teal)}
+@media(max-width:850px){
+ .sidebar .workspace-picker select {font-size:13px}
+ .sidebar .workspace-picker label {font-size:11px}
+ .metric-link,.text-action,.evidence-link,.journey-stop,.flow-choice,.layer-row button {min-height:44px}
+ .pagehead>button,#logout {min-height:44px}
+ .service-card .primary,.service-card .secondary {min-height:44px}
+ .priority-description h3 {font-size:13px}
+}
+@media(max-width:600px){
+ .service-group-intro {grid-template-columns:100px minmax(0,1fr);gap:10px;padding:9px}
+ .service-group-intro h2 {font-size:16px;line-height:1.3}
+ .service-group-intro p {font-size:12px}
+ .service-cards {grid-template-columns:1fr}
+ .service-card {padding:13px}
+ .grid-controls>* {flex:1 1 100%;width:100%}
+ .metric-link {font-size:12px}
+ .pagehead #tenant {font-size:12px}
+ .priority-description h3 {font-size:13px}
+ .priority-meta {font-size:11px}
+ .cost-value {gap:5px}
+ .cost-value small {min-width:35px}
+ .count small {font-size:9px}
+}
+#status.status-error:not(:empty) {background:#fff0ed;color:#8d2e27;border-color:#e3b4ab}
+@media(min-width:851px){
+ .service-group-intro {grid-template-columns:210px minmax(0,1fr)}
+ .service-art {max-height:145px}
+}
+@media(max-width:600px){
+ /* Preserve one DOM table and its keyboard/actions; available review rows become mobile cards. */
+ .candidate-table-wrap {border:0;border-radius:0;overflow:visible}
+ .candidate-table-wrap table {display:table;min-width:0;width:100%;border-spacing:0 8px;border-collapse:separate}
+ .candidate-table-wrap thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+ .candidate-table-wrap tbody {display:block}
+ .candidate-table-wrap tbody tr {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:11px;border:1px solid var(--line);border-radius:8px;background:#fff;margin:0 0 9px}
+ .candidate-table-wrap td {display:block;padding:3px;border:none;min-width:0}
+ .candidate-table-wrap td:first-child,.candidate-table-wrap td:last-child {grid-column:1/-1}
+ .candidate-table-wrap td:nth-child(2)::before,.candidate-table-wrap td:nth-child(3)::before {display:block;font-size:10px;color:var(--muted);font-weight:650;margin-bottom:3px}
+ .candidate-table-wrap td:nth-child(2)::before {content:'Priority'}
+ .candidate-table-wrap td:nth-child(3)::before {content:'Review status'}
+ .candidate-table-wrap td:last-child button {width:100%}
+ .candidate-table-wrap td:first-child h3 {font-size:14px}
+}

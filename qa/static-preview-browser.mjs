@@ -44,14 +44,35 @@ try{
    await page.locator('.priority-panel').getByRole('button',{name:/View evidence:/}).first().click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
    const flow=page.locator('.cost-panel');await flow.getByRole('button',{name:'goods · CAD 20,000.00'}).click();await flow.getByText(/86.5% of included cost/).waitFor();
    await page.locator('.cost-panel').getByRole('button',{name:'All included costs'}).click();
+   await page.locator('.layer-row').getByRole('button',{name:'Document verification',exact:true}).click();
+   assert.equal(await page.locator('#service-documents').evaluate(el=>el.classList.contains('service-selected')),true);
+   assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Document verification');
+   await nav(page,'Overview');
    for(const view of views){
     await nav(page,view);
+    if(view==='Service layers'){
+     assert.equal(await page.locator('.service-card').count(),10);
+     assert.equal(await page.locator('.service-group').count(),3);
+     await page.waitForFunction(()=>[...document.querySelectorAll('.service-art')].every(img=>img.naturalWidth===900));
+     assert.equal(await page.locator('#page-title').textContent(),'Service layers · Northline Imports');
+     assert.equal(await page.locator('#service-documents').getByRole('button',{name:'Open document verification'}).count(),1);
+     await page.locator('#service-documents').getByRole('button',{name:'Open document verification'}).click();
+     await page.getByLabel('Choose sample document').waitFor();
+     await nav(page,'Service layers');
+     await page.locator('#service-purchase').getByRole('button',{name:'View 1 candidate'}).click();
+     assert.equal(await page.getByLabel('Filter service layer').inputValue(),'purchase');
+     await page.getByText('1 matching review candidates',{exact:true}).waitFor();
+     await page.getByRole('button',{name:'Clear filters'}).click();
+     await page.getByText('9 matching review candidates',{exact:true}).waitFor();
+     if(width<=600){assert.ok(await page.locator('.candidate-table-wrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1));assert.equal(await page.locator('.candidate-table-wrap tbody tr').first().getByRole('button',{name:'View evidence'}).evaluate(b=>b.getBoundingClientRect().height>=44),true)}
+     await nav(page,'Service layers');
+    }
     if(view==='Document verification'){await page.getByLabel('Choose sample document').waitFor();await page.waitForFunction(()=>document.querySelector('.sample-scan')?.naturalWidth===1600);assert.ok(await page.locator('.preview-field').count()>0);assert.equal(await page.locator('.section-art').evaluate(img=>img.getBoundingClientRect().bottom<=img.closest('.panel').getBoundingClientRect().bottom),true,'document artwork must remain within its panel');}
     if(view==='Integrations'){await page.locator('.integration-card').last().waitFor();assert.equal(await page.locator('.integration-card').count(),5);await page.waitForFunction(()=>document.querySelector('.support-art')?.naturalWidth===900)}
     if(view==='Data workflow'){await page.getByLabel('Select a sample source dataset').waitFor();assert.equal(await page.locator('.sample-drop-zone').count(),1);}
     if(view==='Exception tasks'){await page.locator('.kanban-lane').first().waitFor();}
     if(view==='Operations and activity'){await page.locator('.audit-timeline').waitFor();}
-    if(view==='Review queue'){await page.getByLabel('Search sample candidates').fill('freight');assert.ok((await page.locator('.table-wrap tbody tr').count())>0);await page.getByLabel('Search sample candidates').fill('no-such-candidate');await page.getByText('0 matching review candidates',{exact:true}).waitFor();}
+    if(view==='Review queue'){await page.getByLabel('Search sample candidates').fill('freight');assert.ok((await page.locator('.table-wrap tbody tr').count())>0);await page.getByLabel('Search sample candidates').fill('no-such-candidate');await page.getByText('0 matching review candidates',{exact:true}).waitFor();await page.getByRole('button',{name:'Clear filters'}).click();await page.getByText('9 matching review candidates',{exact:true}).waitFor();}
     await noOverflow(page,width+'x'+height+' admin '+view);
    }
    // Both roles; customer has no raw scans or stage/reset actions.

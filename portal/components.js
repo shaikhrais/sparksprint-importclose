@@ -7,21 +7,21 @@ function illustration(file,alt,cls='support-art'){
 function illustratedIntro(title,desc,file,alt){
  return add(el('div',undefined,'illustrated-intro'),add(el('div'),el('h2',title),el('p',desc)),illustration(file,alt));
 }
-function metricAction(card,target,label){
- const b=button(label,()=>{if(target==='issues')filter='all';changeView(target)},'metric-link');b.setAttribute('aria-label',label);card.append(b);return card;
+function metricAction(card,target,label,layer=null){
+ const b=button(label,()=>{if(layer){openLayer(layer);return}if(target==='issues')filter='all';changeView(target)},'metric-link');b.setAttribute('aria-label',label);card.append(b);return card;
 }
 function routeJourney(){
  const recorded=costRows()[0],steps=[
-  ['Supplier','Purchase orders and invoices','layers'],
-  ['In transit','Shipment and freight evidence','layers'],
-  ['Customs','Declaration and broker evidence','layers'],
-  ['Warehouse','Receipts and inspection evidence','issues'],
+  ['Supplier','Purchase orders and invoices','purchase'],
+  ['In transit','Shipment and freight evidence','logistics'],
+  ['Customs','Declaration and broker evidence','customs'],
+  ['Warehouse','Receipts and inspection evidence','warehouse'],
   ['Reconciliation','Landed cost and review','cost']
  ];
  const route=el('ol',undefined,'journey-map'),info=el('div',undefined,'journey-info');
  const choices=[];
  for(const [title,desc,target] of steps){
-  const choice=button(title,()=>{for(const c of choices)c.setAttribute('aria-pressed',String(c===choice));info.replaceChildren(el('strong',title),el('p',desc),button('Open related records',()=>{if(target==='issues')filter='warehouse';changeView(target)}));},'journey-stop');
+  const choice=button(title,()=>{for(const c of choices)c.setAttribute('aria-pressed',String(c===choice));info.replaceChildren(el('strong',title),el('p',desc),button('Open related records',()=>{if(target==='cost')changeView('cost');else openLayer(target)}));},'journey-stop');
   choice.setAttribute('aria-pressed','false');choices.push(choice);route.append(add(el('li'),choice));
  }
  choices[0].click();
@@ -41,7 +41,7 @@ function costFlow(c){
   entries.forEach(([category,amount],i)=>{const sh=sourceHeight*amount/total,th=sourceHeight*amount/total,color=colors[i%colors.length];ctx.globalAlpha=selected===-1||selected===i?0.72:0.12;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(left+14,sy);ctx.bezierCurveTo(250,sy,450,ty,right,ty);ctx.lineTo(right,ty+th);ctx.bezierCurveTo(450,ty+th,250,sy+sh,left+14,sy+sh);ctx.closePath();ctx.fill();ctx.globalAlpha=selected===-1||selected===i?1:0.23;ctx.fillRect(left,sy,14,Math.max(1,sh));ctx.fillRect(right,ty,14,Math.max(1,th));sy+=sh+gap;ty+=th;});ctx.globalAlpha=1;};
  const choose=i=>{selected=i;for(const [j,b] of [...controls.children].entries())b.setAttribute('aria-pressed',String(j===i+1));detail.textContent=i<0?'Total included: '+money(c.total_minor,c.currency):phrase(entries[i][0])+': '+money(entries[i][1],c.currency)+' · '+(entries[i][1]/total*100).toFixed(1)+'% of included cost';paint()};
  controls.append(button('All included costs',()=>choose(-1),'flow-choice flow-all'));
- entries.forEach(([k,v],i)=>{const b=button('',()=>choose(i),'flow-choice');b.setAttribute('aria-label',phrase(k)+' · '+money(v,c.currency));const sw=el('span',undefined,'cost-swatch');sw.style.backgroundColor=colors[i%colors.length];b.append(add(el('span',undefined,'cost-key'),sw,el('span',phrase(k))),el('strong',money(v,c.currency)));controls.append(b)});
+ entries.forEach(([k,v],i)=>{const b=button('',()=>choose(i),'flow-choice');b.setAttribute('aria-label',phrase(k)+' · '+money(v,c.currency));const sw=el('span',undefined,'cost-swatch');sw.style.backgroundColor=colors[i%colors.length];b.append(add(el('span',undefined,'cost-key'),sw,el('span',phrase(k))),add(el('span',undefined,'cost-value'),el('strong',money(v,c.currency)),el('small',(v/total*100).toFixed(1)+'%')));controls.append(b)});
  choose(-1);
  return add(el('section',undefined,'panel cost-panel'),add(el('div',undefined,'panel-heading'),add(el('div'),el('h2','Landed cost flow'),el('p','Included costs only · '+phrase(c.state),'muted')),button('Details',()=>changeView('cost'),'text-action')),canvas,controls,detail);
 }
@@ -69,7 +69,48 @@ function responsiveNav(){
  const small=()=>matchMedia('(max-width: 850px)').matches;
  const set=expanded=>{nav.classList.toggle('nav-collapsed',!expanded);toggle.setAttribute('aria-expanded',String(expanded));};
  toggle.addEventListener('click',()=>{if(nav.hidden)return;const expanded=nav.classList.contains('nav-collapsed');set(expanded);if(expanded){window.scrollTo({top:0,behavior:'instant'});nav.querySelector('[aria-current=page]')?.focus({preventScroll:true})}});
- nav.addEventListener('click',e=>{if(small()&&e.target.closest('[data-view]')&&!busy){set(false);$('main').focus({preventScroll:true});}});
+ nav.addEventListener('click',e=>{if(small()&&e.target.closest('[data-view]')&&!busy){set(false);$('page-title').focus({preventScroll:true});}});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&small()&&!nav.classList.contains('nav-collapsed')){set(false);toggle.focus()}});
  matchMedia('(max-width: 850px)').addEventListener('change',()=>set(false));
+}
+
+// Each illustrated service group links to the real layer-specific outputs and relevant workflow.
+// Copy is descriptive, not a claim that sample records establish compliance.
+const serviceGroups=[
+ {title:'Supplier, order & documents',desc:'Establish the commercial records before shipment.',image:'document-illustration.png',alt:'Generated illustration of a workstation validating import documents',items:[
+ ['suppliers','Check recorded supplier certificate completeness and expiry.','Supplier master, certificate status and expiry.','issues'],
+ ['purchase','Compare ordered, invoiced and shipped quantities and prices.','Purchase orders, invoices and shipment references.','issues'],
+ ['documents','Check document presence and inspect recorded extraction.','Commercial invoice, packing list and shipping documents.','ocr']
+ ]},
+ {title:'Delivery, quality & customs',desc:'Compare recorded movement and accepted goods.',image:'port-illustration.png',alt:'Generated illustration of a Canadian port with containers, goods and warehouse',items:[
+ ['logistics','Compare billed freight against quotes and recorded approvals.','Shipment dates, freight quote and actual charges.','issues'],
+ ['customs','Flag declaration and origin-evidence gaps for human review.','Declaration records and origin evidence.','issues'],
+ ['warehouse','Compare shipped, received, damaged and accepted quantities.','Receipt, shipment and proof-of-delivery records.','issues'],
+ ['quality','Check inspection results and recorded warehouse damage.','Inspection results, sample quantity and receipt damage.','issues']
+ ]},
+ {title:'Financial close & audit',desc:'Connect costs and statements to evidence for review.',image:'integration-illustration.png',alt:'Generated illustration of a reconciliation server linking multiple data sources',items:[
+ ['finance','Compare statements, postings, broker fees, payments and ledger records.','Statements, postings, ledger, broker and payment references.','issues'],
+ ['cost','Calculate policy-based landed cost and cost per accepted unit.','Cost components, policy, receipts and currency.','cost'],
+ ['audit','Check whether key evidence metadata is available and inspect reports.','Proof of delivery, inspection and statement evidence.','exports']
+ ]}
+];
+function serviceCoverage(){
+ const summary=rollup()?.layer_summary??[],coverage=reports().flatMap(r=>r.coverage??[]),root=panel('Service-layer coverage',el('p','Ten connected checks across three stages. Recorded evidence is not a compliance determination.'));
+ for(const group of serviceGroups){
+  const section=el('section',undefined,'service-group'),intro=add(el('div',undefined,'service-group-intro'),illustration(group.image,group.alt,'service-art'),add(el('div'),el('h2',group.title),el('p',group.desc)));
+  const cards=el('div',undefined,'service-cards');
+  for(const [id,description,inputs,target] of group.items){
+   const v=summary.find(x=>x.layer===id),c=coverage.find(x=>x.layer===id),card=el('article',undefined,'service-card');card.id='service-'+id;card.classList.toggle('service-selected',selectedLayer===id);
+   const heading=el('h3',name(id));heading.tabIndex=-1;
+   const count=v?.candidate_count,actions=el('div',undefined,'service-actions');
+   if(target!=='issues')actions.append(button(target==='ocr'?'Open document verification':target==='cost'?'Open landed cost':'Open review reports',()=>changeView(target),'primary'));
+   const find=button(count===undefined?'Check candidate availability':count===0?'View candidate status':count===1?'View 1 candidate':'View '+count+' candidates',()=>{filter=id;changeView('issues')},target==='issues'?'primary':'secondary');
+   // A zero-count service has useful context, never an unlabeled dead end.
+   actions.append(find);
+   card.append(add(el('div',undefined,'service-card-top'),heading,badge(v?phrase(v.state):'Not evaluated',v?.state==='evaluated_available_records'?'good':'warn')),el('p',description),add(el('div',undefined,'service-stats'),add(el('div'),el('strong',v?num(v.records):'—'),el('small','Coverage records')),add(el('div'),el('strong',count??'—'),el('small','Candidates'))),add(el('div',undefined,'service-inputs'),el('strong','Evidence used'),el('p',inputs),...(c?.note?[el('p',c.note,'muted')]:[])),actions);
+   cards.append(card);
+  }
+  section.append(intro,cards);root.append(section);
+ }
+ return root;
 }
