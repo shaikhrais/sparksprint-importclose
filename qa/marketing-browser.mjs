@@ -9,7 +9,7 @@ import {createServer} from 'node:http';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const temp=mkdtempSync(join(tmpdir(),'importclose-guides-')),path=join(temp,'site');
 const build=spawnSync(process.execPath,['marketing/build.mjs',path],{encoding:'utf8',timeout:20000});assert.equal(build.status,0,build.stderr);
-const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.xml':'application/xml','.txt':'text/plain'};
+const contentType={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.xml':'application/xml','.txt':'text/plain','.js':'application/javascript; charset=utf-8','.webmanifest':'application/manifest+json'};
 const server=createServer((req,res)=>{let name=resolve(path,'.'+new URL(req.url,'http://local').pathname);if(!name.startsWith(path+ '/')&&name!==path){res.writeHead(404);res.end();return}if(existsSync(name)&&statSync(name).isDirectory())name=join(name,'index.html');if(!existsSync(name)||!Object.hasOwn(contentType,extname(name))){res.writeHead(404);res.end();return}res.writeHead(200,{'Content-Type':contentType[extname(name)]});res.end(readFileSync(name))});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});

@@ -64,7 +64,7 @@ test('loopback fixture guard, strict Origin, opaque cookie, revocation, no exter
 test('static files served safely with local assets, restrictive CSP, no traversal or external API',async()=>{
  const p=await setup();try{
   const root=await fetch(p.base+'/');assert.equal(root.status,200);assert.match(root.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);assert.match(await root.text(),/ImportClose/);
-  for(const path of ['/style.css','/app.js','/made-in-canada.webp','/port-illustration.png','/document-illustration.png','/integration-illustration.png','/components.js','/icons.js','/favicon.svg','/favicon.ico','/favicon-32.png','/apple-touch-icon.png'])assert.equal((await fetch(p.base+path)).status,200);
+  for(const path of ['/style.css','/app.js','/made-in-canada.webp','/port-illustration.png','/document-illustration.png','/integration-illustration.png','/components.js','/icons.js','/favicon.svg','/favicon.ico','/favicon-32.png','/apple-touch-icon.png','/manifest.webmanifest','/sw.js','/pwa-register.js','/pwa-icon-192.png','/pwa-icon-512.png','/pwa-icon-maskable.png','/pwa-touch.png'])assert.equal((await fetch(p.base+path)).status,200);
   assert.equal((await fetch(p.base+'/fixtures/exception/packet.json')).status,401);
  }finally{await p.close()}
 });
