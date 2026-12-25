@@ -1,0 +1,42 @@
+name: ImportClose isolated API audit QA
+on:
+  push:
+    branches: [feat/importclose-api-audit-20261225]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: importclose-api-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture-api:
+    if: github.repository == 'shaikhrais/sparksprint-importclose' && github.ref == 'refs/heads/feat/importclose-api-audit-20261225' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Existing synthetic fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install --disable-pip-version-check --no-input -r requirements-fixture.txt
+      - name: Verify source fixture integrity
+        run: npm run check
+      - name: Run every synthetic test including 51 HTTP operations and audit regression
+        run: npm test
+      - name: Verify actual production admission remains blocked
+        run: |
+          set +e
+          npm run readiness
+          code=$?
+          set -e
+          test "$code" -eq 2

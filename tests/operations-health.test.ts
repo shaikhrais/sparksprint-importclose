@@ -34,6 +34,23 @@ test('W09.A admin health and customer milestones are scoped, sanitized, bounded 
   assert.equal((await p.call('/api/operations?tenant_id='+B,a)).status,400);
  }finally{await p.close()}
 });
+test('W09.A internal audit bursts cannot hide customer-visible milestones',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),c=await p.login('customer-a'),b=await p.login('customer-b');
+  const initial=(await p.view(c)).activity,other=(await p.view(b)).activity;
+  assert.ok(initial.some((e:any)=>e.category==='report_published'));
+  const insert=p.db.prepare("INSERT INTO audit_events(tenant_id,actor_id,operation,target_id,outcome) VALUES(?,?,?,?,?)");
+  for(let i=0;i<301;i++)insert.run(A,ADMIN,'synthetic_internal_event','internal-marker','allowed');
+  for(let i=0;i<301;i++)insert.run(A,ADMIN,'fixture_report_published','denied-marker','denied');
+  insert.run(B,'PORTAL_ADMIN_B','fixture_report_published','other-marker','allowed');
+  const customer=await p.view(c),admin=await p.view(a);
+  assert.deepEqual(customer.activity,initial);
+  assert.equal(admin.activity.length,50);
+  assert.ok(admin.activity.every((e:any)=>e.outcome==='denied'));
+  assert.equal((await p.view(b)).activity.length,other.length+1);
+  assert.ok(!JSON.stringify(customer).includes('marker'));
+ }finally{await p.close()}
+});
 test('W09.A empty workspace shows no publications or false recovery evidence',async()=>{
  const p=await setup(undefined,{now:START},false);try{
   const a=await p.login('admin-a'),q=await p.view(a);assert.deepEqual(q.publication,{count:0,latest_as_of:null});assert.equal(q.approved_reports,0);assert.equal(q.health.ingestion_jobs.succeeded,0);assert.equal(q.health.requires_attention,false);assert.equal(q.onboarding.state,'not_started');

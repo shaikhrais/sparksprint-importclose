@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createPortal} from '../src/portal.ts';
 import {openApiDocument,PORTAL_ROUTES} from '../src/portal-contract.ts';
 const spec=openApiDocument();
+const successful=new Set<string>();
 function validate(s:any,value:any,label:string){
  if(s.$ref){validate(spec.components.schemas[s.$ref.split('/').at(-1)],value,label);return}
  if(s.anyOf){assert.ok(s.anyOf.some((i:any)=>{try{validate(i,value,label);return true}catch{return false}}),label);return}
@@ -22,20 +23,22 @@ function validate(s:any,value:any,label:string){
   for(const [k,v] of Object.entries(value)){if(s.properties?.[k])validate(s.properties[k],v,label+'.'+k);else assert.notEqual(s.additionalProperties,false,label+' extra '+k)}
  }
 }
-async function setup(){
- const p=createPortal();await new Promise<void>(resolve=>p.server.listen(0,'127.0.0.1',resolve));const a=p.server.address();assert.ok(a&&typeof a!=='string');const base='http://127.0.0.1:'+a.port;
+async function setup(preload=true,clock={now:Date.parse('2026-12-23T18:00:00Z')}){
+ const p=createPortal(preload,undefined,{jobClock:()=>clock.now});await new Promise<void>(resolve=>p.server.listen(0,'127.0.0.1',resolve));const a=p.server.address();assert.ok(a&&typeof a!=='string');const base='http://127.0.0.1:'+a.port;
  async function call(path:string,method='GET',data:unknown={},cookie='',origin=base){
   const headers:Record<string,string>={};if(cookie)headers.Cookie=cookie;if(method==='POST'){headers.Origin=origin;headers['Content-Type']='application/json'}
   const r=await fetch(base+path,{method,headers,...(method==='POST'?{body:JSON.stringify(data)}:{})});const mime=r.headers.get('content-type')?.split(';')[0];const body=mime==='application/json'?await r.json():Buffer.from(await r.arrayBuffer());return {status:r.status,body,mime,cookie:r.headers.get('set-cookie')?.split(';')[0]};
  }
- async function login(persona:string){const r=await call('/api/session','POST',{persona});assert.equal(r.status,200);assert.ok(r.cookie);return r.cookie!}
- async function ok(path:string,method='GET',data:unknown={},cookie=''){
-  const r=await call(path,method,data,cookie);assert.equal(r.status,200,path+' '+JSON.stringify(r.body));
+ async function login(persona:string){const r=await call('/api/session','POST',{persona});assertSuccess('/api/session','POST',r);assert.ok(r.cookie);return r.cookie!}
+ function assertSuccess(path:string,method:string,r:Awaited<ReturnType<typeof call>>){
+  assert.equal(r.status,200,path+' '+JSON.stringify(r.body));
   const operation:any=spec.paths[path.split('?')[0]][method.toLowerCase()];const schema=operation.responses['200'].content[r.mime!].schema;
   if(r.mime==='application/json')validate(schema,r.body,path);else assert.ok(Buffer.isBuffer(r.body));
+  successful.add(method+' '+path.split('?')[0]);
   return r.body;
  }
- return {...p,call,login,ok};
+ async function ok(path:string,method='GET',data:unknown={},cookie=''){return assertSuccess(path,method,await call(path,method,data,cookie))}
+ return {...p,call,login,ok,clock};
 }
 test('checked-in OpenAPI matches generator and independently enumerated portal dispatch',()=>{
  assert.deepEqual(JSON.parse(readFileSync(new URL('../docs/openapi.json',import.meta.url),'utf8')),spec);
@@ -158,3 +161,43 @@ test('W09.B success envelopes for request, reply, closure and cancellation',asyn
   assert.equal((await p.ok('/api/evidence-requests','GET',{},c)).candidates.length,0);
  }finally{await p.close()}
 });
+
+test('fresh source intake and publication responses match contract, including replay',async()=>{
+ const p=await setup(false);try{
+  const a=await p.login('admin-a'),stage=await p.ok('/api/stage','POST',{},a);assert.equal(stage.sources.length,16);
+  await p.ok('/api/promote','POST',{},a);
+  assert.equal((await p.ok('/api/reconcile','POST',{as_of:'2026-12-23'},a)).candidate_count,9);
+  assert.equal((await p.ok('/api/reconcile','POST',{as_of:'2026-12-23'},a)).reused,true);
+ }finally{await p.close()}
+});
+test('scheduled, cancelled and retried job responses match contract',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a');
+  const schedule={expected_version:0,enabled:true,mode:'dry_run',interval_minutes:60,first_due_ms:p.clock.now+3600000};
+  assert.equal((await p.ok('/api/jobs/schedule','POST',schedule,a)).version,1);
+  const cancel=await p.ok('/api/jobs/enqueue','POST',{request_id:randomUUID(),mode:'dry_run',as_of:'2026-12-23',due_ms:p.clock.now+60000},a);
+  assert.equal((await p.ok('/api/jobs/cancel','POST',{job_id:cancel.id,expected_version:cancel.version},a)).state,'cancelled');
+  const job=await p.ok('/api/jobs/enqueue','POST',{request_id:randomUUID(),mode:'publish_sample',as_of:'2026-12-24',due_ms:p.clock.now},a);
+  p.db.exec("CREATE TRIGGER inject_contract_publication_failure BEFORE INSERT ON portal_publications BEGIN SELECT RAISE(ABORT,'sample failure'); END");
+  const failure=(await p.ok('/api/jobs/tick','POST',{},a)).processed;assert.equal(failure.state,'retry_wait');
+  p.db.exec('DROP TRIGGER inject_contract_publication_failure');
+  assert.equal((await p.ok('/api/jobs/retry','POST',{job_id:job.id,expected_version:failure.version},a)).available_ms,p.clock.now);
+  assert.equal((await p.ok('/api/jobs/tick','POST',{},a)).processed.state,'succeeded');
+ }finally{await p.close()}
+});
+test('exception assignment, state, reminders and receipt responses match contract',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),t=(await p.ok('/api/exceptions','GET',{},a)).tasks[0];
+  const owner=t.reviewer_id==='finance'?'audit':'finance',id=t.issue_id;
+  const assignment=await p.ok('/api/exceptions/assign','POST',{issue_id:id,expected_version:t.version,reviewer_id:owner},a);
+  const state=await p.ok('/api/exceptions/state','POST',{issue_id:id,expected_version:assignment.version,state:'in_review'},a);
+  assert.equal(state.state,'in_review');
+  await p.ok('/api/exceptions/reminders','POST',{},a);
+  const n=(await p.ok('/api/exceptions','GET',{},a)).notifications[0];
+  const ack={notification_id:n.id};
+  assert.equal((await p.ok('/api/exceptions/ack','POST',ack,a)).acknowledged,true);
+  assert.equal((await p.ok('/api/exceptions/ack','POST',ack,a)).duplicate,true);
+ }finally{await p.close()}
+});
+// The full contract suite cannot silently omit an operation or a 200 response envelope.
+test.after(()=>assert.deepEqual([...successful].sort(),PORTAL_ROUTES.map(r=>r.method+' '+r.path).sort()));
