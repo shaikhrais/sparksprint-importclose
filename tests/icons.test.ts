@@ -36,7 +36,7 @@ test('Favicon variants carry actual PNG/ICO signatures and correct sizes',()=>{
  assert.equal(ico.readUInt16LE(2),1);assert.equal(ico.readUInt16LE(4),3);
  assert.match(read('portal/favicon.svg'),/viewBox="0 0 64 64"/);
 });
-test('All public pages contain accessible icons and local favicon variants without scripts or forms',()=>{
+test('All public pages contain accessible icons, local favicons, one PWA registration script and no forms',()=>{
  const t=mkdtempSync(join(tmpdir(),'ic-icons-')),out=join(t,'site');
  try{
   const r=spawnSync(process.execPath,['marketing/build.mjs',out],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);
@@ -46,8 +46,8 @@ test('All public pages contain accessible icons and local favicon variants witho
    assert.match(html,/<h1><svg class="ic-icon/);
    assert.ok((html.match(/data-icon=/g)||[]).length>=8);
    assert.match(html,/href="\/favicon\.svg"/);
-   assert.match(html,/href="\/apple-touch-icon\.png"/);
-   assert.ok(!/<(?:script|form)\b/i.test(html));
+   assert.match(html,/href="\/pwa-touch\.png"/);
+   assert.deepEqual(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi),['<script src="/pwa-register.js" defer></script>']);assert.ok(!/<form\b/i.test(html));assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest">/);
   }
   const gallery=readFileSync(join(out,"icons/index.html"),"utf8");
   const keys=[...gallery.matchAll(/data-gallery-icon="([^"]+)"/g)].map(m=>m[1]);

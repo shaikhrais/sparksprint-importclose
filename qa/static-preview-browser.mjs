@@ -15,7 +15,7 @@ const assets=new Set(readdirSync(path));
 const header=readFileSync(join(path,'_headers'),'utf8').split('\n').find(s=>s.includes('Content-Security-Policy:')).trim().split(': ').slice(1).join(': ');
 const server=createServer((req,res)=>{
  const name=req.url==='/'?'index.html':req.url?.slice(1);if(!assets.has(name)||!['GET','HEAD'].includes(req.method)){res.writeHead(404);res.end();return}
- res.writeHead(200,{'Content-Type':name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':'text/html; charset=utf-8','Content-Security-Policy':header});
+ res.writeHead(200,{'Content-Type':name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.js')?'application/javascript; charset=utf-8':name.endsWith('.webmanifest')?'application/manifest+json':'text/html; charset=utf-8','Content-Security-Policy':header});
  res.end(readFileSync(join(path,name)));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));

@@ -8,3 +8,6 @@ Content: one service index, one complete process guide and ten individual servic
 ## Public knowledge centre (2026-12-24)
 
 The existing guide hub includes six detailed procedures (document register, client checklist, import, export, monthly finance and secure sharing), a procedure index, a blog index and two educational articles, for 22 public pages. The register is derived from the same 41-record source catalog and eight groups as the dashboard; the two official CBSA Appendix A sample images are attributed to their source and depict published fictional data. Public pages are read-only education, with no forms, uploads, client records, logins, API paths or live filing. Existing service articles remain reachable. No changes to Spark Sprint production ERP or the fictional dashboard deployment.
+
+## Installable guide candidate
+The guide retains its existing routes, static content and no forms/API design. One same-origin install registration helper, distinct app metadata/icons and a network-only/offline explanation worker are added. No cached content or private data. The separate fictional dashboard has its own icon and manifest. See `../docs/PWA.md` for QA and separate release gates.

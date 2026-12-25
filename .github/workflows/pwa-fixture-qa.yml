@@ -1,0 +1,58 @@
+name: ImportClose PWA isolated release QA
+on:
+  push:
+    branches: [feat/importclose-pwa-20261225]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: importclose-pwa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pwa-fixture:
+    if: github.repository == 'shaikhrais/sparksprint-importclose' && github.ref == 'refs/heads/feat/importclose-pwa-20261225' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install existing synthetic fixture and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install --disable-pip-version-check --no-input -r requirements-fixture.txt
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Existing repository fixture checks
+        run: npm run check
+      - name: Run synthetic tests including privacy policy and icon assets
+        run: npm test
+      - name: Verify browser install metadata and offline privacy
+        run: node qa/pwa-browser.mjs "$RUNNER_TEMP/importclose-pwa"
+      - name: Existing educational browser regression
+        run: node qa/marketing-browser.mjs
+      - name: Existing dashboard browser regression
+        run: node qa/static-preview-browser.mjs
+      - name: Verify real production admission remains blocked
+        run: |
+          set +e
+          npm run readiness
+          code=$?
+          set -e
+          test "$code" -eq 2
+      - name: Create exact verified release ZIPs, checksums and receipts
+        run: python qa/package-pwa.py "$RUNNER_TEMP/importclose-pwa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: importclose-pwa-verified-static-bundles
+          path: ${{ runner.temp }}/importclose-pwa/artifacts/
+          if-no-files-found: error
+          retention-days: 5
