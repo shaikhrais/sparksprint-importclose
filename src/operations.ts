@@ -9,6 +9,7 @@ const categories:Record<string,string>={
  fixture_candidate_review:'candidate_review',fixture_ocr_reviewed:'document_review',fixture_ocr_imported:'document_intake',fixture_extraction_reviewed:'document_review'
 };
 const customerVisible=new Set(['evidence_requested','evidence_responded','evidence_closed','evidence_cancelled','scope_proposed','scope_authorized','scope_accepted','intake_verified','scope_revoked','report_published','report_released','report_receipt']);
+const customerOperations=Object.entries(categories).filter(([,category])=>customerVisible.has(category)).map(([operation])=>operation);
 const states=['queued','running','retry_wait','succeeded','failed','cancelled'] as const;
 const ingestionStates=['queued','running','succeeded','rejected','dead'] as const;
 function time(value:unknown){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))return null;const n=Date.parse(value.replace(' ','T')+'Z');return Number.isFinite(n)?new Date(n).toISOString():null}
@@ -20,7 +21,9 @@ export function operationsView(db:DatabaseSync,t:string,user:string,mode:'admin'
  if(!Object.hasOwn(personas,t)||p[mode]!==user||!db.prepare("SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN tenants t ON t.id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.enabled=1 AND u.enabled=1 AND t.fixture_only=1 AND m.role='customer_admin'").get(t,user))throw new OperationsError(403,'OPERATIONS_SCOPE_DENIED');
  const base={fixture_only:true,mode,live_monitoring:false,onboarding:{state:onboarding.state,expected_sources:onboarding.source_count,intake_verified:onboarding.intake_verified},publication:{count:count(db,'portal_publications',t),latest_as_of:safeDate(db.prepare('SELECT as_of FROM portal_publications WHERE tenant_id=? ORDER BY id DESC LIMIT 1').get(t)?.as_of)},approved_reports:count(db,'review_exports',t)};
  // Bounded, deterministic tenant-scoped journal. Customer sees only selected public milestones.
- const activity=db.prepare('SELECT operation,outcome,occurred_at,actor_id FROM audit_events WHERE tenant_id=? ORDER BY id DESC LIMIT 250').all(t).flatMap(r=>{
+ // Filter access scope before the limit: unrelated internal or denied events cannot crowd out customer milestones.
+ const customerFilter=mode==='customer'?" AND outcome='allowed' AND operation IN ("+customerOperations.map(()=>'?').join(',')+")":'';
+ const activity=db.prepare('SELECT operation,outcome,occurred_at,actor_id FROM audit_events WHERE tenant_id=?'+customerFilter+' ORDER BY id DESC LIMIT 250').all(t,...(mode==='customer'?customerOperations:[])).flatMap(r=>{
   const category=Object.hasOwn(categories,String(r.operation))?categories[String(r.operation)]:'internal_activity';
   const occurred_at=time(r.occurred_at);
   if(!occurred_at||mode==='customer'&&(!customerVisible.has(category)||r.outcome!=='allowed'))return [];
