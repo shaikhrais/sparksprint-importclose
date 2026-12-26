@@ -328,6 +328,10 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
     if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,{...jobs.list(s.persona.tenant,s.persona.user),automatic_worker:!!options.scheduler});return;
    }
+   if(method==='GET'&&path==='/api/jobs/older'){
+    const before=url.searchParams.get('before_id');if([...url.searchParams.keys()].length!==1||!before||!/^[1-9][0-9]{0,11}$/.test(before))throw new PortalError(400,'INVALID_JOB_QUERY');
+    send(res,200,{...jobs.list(s.persona.tenant,s.persona.user,Number(before)),automatic_worker:!!options.scheduler});return;
+   }
    if(method==='GET'&&path==='/api/jobs/history'){
     const id=url.searchParams.get('id');if([...url.searchParams.keys()].length!==1||!id||!/^\d{1,12}$/.test(id))throw new PortalError(400,'INVALID_JOB_QUERY');
     send(res,200,jobs.timeline(s.persona.tenant,s.persona.user,Number(id)));return;

@@ -66,6 +66,20 @@ test('controlled one-time jobs bind current approval, survive restart, deny stal
   assert.equal(window.status,200);assert.equal(window.json.pending,1);assert.equal(window.json.jobs.length,50);
   assert.equal(window.json.jobs[0].id,oldPending.json.id);assert.equal(window.json.jobs[0].state,'queued');
   assert.ok(window.json.jobs.slice(1).every((j:any)=>j.state==='cancelled'));
+  const cursor=window.json.older_finished_before_id;assert.ok(Number.isSafeInteger(cursor));
+  const older=await call('/api/jobs/older?before_id='+cursor,a);
+  assert.equal(older.status,200);assert.equal(older.json.pending,1);assert.equal(older.json.jobs[0].id,oldPending.json.id);
+  assert.equal(older.json.older_finished_before_id,null);
+  const firstIds=window.json.jobs.slice(1).map((j:any)=>j.id),olderIds=older.json.jobs.slice(1).map((j:any)=>j.id);
+  assert.ok(olderIds.every((id:number)=>id<cursor&&!firstIds.includes(id)));
+  assert.equal(new Set([...firstIds,...olderIds]).size,54); // 52 cancellations + two succeeded reports/dry runs
+  assert.ok(older.json.jobs.some((j:any)=>j.id===q.json.id&&j.state==='succeeded'));
+  assert.equal((await call('/api/jobs/history?id='+q.json.id,a)).json.events.at(-1).state,'succeeded');
+  assert.equal((await call('/api/jobs/older?before_id='+cursor,c)).status,403);
+  assert.equal((await call('/api/jobs/older?before_id='+cursor,b)).json.jobs.length,0);
+  assert.equal((await call('/api/jobs/older?before_id=0',a)).status,400);
+  assert.equal((await call('/api/jobs/older?before_id=1&before_id=2',a)).status,400);
+  assert.equal((await call('/api/jobs/older?before_id='+cursor+'&tenant_id='+B,a)).status,400);
   assert.equal((await call('/api/jobs',b)).json.jobs.length,0);
   assert.equal((await call('/api/jobs/cancel',b,{job_id:oldPending.json.id,expected_version:oldPending.json.version})).status,404);
   assert.equal((await call('/api/jobs/cancel',a,{job_id:oldPending.json.id,expected_version:oldPending.json.version+1})).status,409);

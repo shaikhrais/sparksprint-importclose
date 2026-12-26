@@ -1,7 +1,7 @@
 name: ImportClose controlled fixture jobs QA
 on:
   push:
-    branches: [feat/controlled-jobs-20261226, feat/controlled-job-observability-20261226]
+    branches: [feat/controlled-jobs-20261226, feat/controlled-job-observability-20261226, feat/controlled-job-history-20261226]
 permissions:
   contents: read
 concurrency:
