@@ -38,7 +38,7 @@ function pilotScopePanel(mode,getSelection){
    }
    if(mode==='admin'&&q.state==='requested'){
     const setup=feeField('Sample setup fee CAD'),monthly=feeField('Sample monthly fee CAD'),c=approved('I reviewed these fictional fee amounts for the exact saved scope. Do not charge, activate or send anything.');
-    actions.append(fieldLabel('Sample setup fee (CAD)',setup),fieldLabel('Sample monthly fee (CAD)',monthly),c.label,action('Draft sample quote','draft_quote',()=>{const s=pilotMoneyMinor(setup,10000000),m=pilotMoneyMinor(monthly,10000000);return s===null||m===null?null:{expected_version:q.version,scope_sha256:q.scope.scope_sha256,setup_minor:s,monthly_minor:m}},c.input,true));
+    actions.append(fieldLabel('Sample setup fee (CAD)',setup),fieldLabel('Sample monthly fee (CAD)',monthly),c.label,action('Draft sample quote','draft-quote',()=>{const s=pilotMoneyMinor(setup,10000000),m=pilotMoneyMinor(monthly,10000000);return s===null||m===null?null:{expected_version:q.version,scope_sha256:q.scope.scope_sha256,setup_minor:s,monthly_minor:m}},c.input,true));
    }
    if(mode==='customer'&&q.state==='quote_drafted'){
     const c=approved('I acknowledge receipt of this fictional quote only. No purchase, payment, contract or service activation.');
