@@ -54,9 +54,28 @@ test('controlled one-time jobs bind current approval, survive restart, deny stal
   const copy=createPortal(false,join(dir,'restore'),{controlled:true,jobClock:()=>clock.now,onboardingClock:()=>clock.now});try{assert.equal(copy.jobs.list(A,actor).jobs[0].scope_fingerprint,future.json.scope_fingerprint);copy.db.exec("DROP TRIGGER controlled_job_scope_no_update; UPDATE controlled_job_scopes SET fingerprint=printf('%064d',0)");assert.throws(()=>validateFixtureStorage(copy.db),/CONTROLLED_JOB_SCOPE_INTEGRITY/)}finally{copy.db.close()}
   ({call,login}=await start());a=await login('admin-a');c=await login('customer-a');b=await login('admin-b');
   clock.now+=60000;const pub=(await tick()).json.processed;assert.equal(pub.state,'succeeded');assert.ok(pub.publication_id);assert.equal(pub.scope_fingerprint,future.json.scope_fingerprint);assert.equal(n('portal_publications'),1);
+  // A delayed job must remain visible even after over 50 newer terminal jobs fill the history.
+  const oldPending=await enqueue(payload('dry_run',clock.now+1800000));
+  assert.equal(oldPending.status,200);
+  for(let i=0;i<52;i++){
+   // Exercise the real job service against SQLite, not raw row inserts or bypassed guards.
+   const newer=p!.jobs.enqueue(A,actor,payload('dry_run',clock.now+600000));
+   assert.equal(p!.jobs.control(A,actor,newer.id,newer.version,'cancel').state,'cancelled');
+  }
+  const window=await call('/api/jobs',a);
+  assert.equal(window.status,200);assert.equal(window.json.pending,1);assert.equal(window.json.jobs.length,50);
+  assert.equal(window.json.jobs[0].id,oldPending.json.id);assert.equal(window.json.jobs[0].state,'queued');
+  assert.ok(window.json.jobs.slice(1).every((j:any)=>j.state==='cancelled'));
+  assert.equal((await call('/api/jobs',b)).json.jobs.length,0);
+  assert.equal((await call('/api/jobs/cancel',b,{job_id:oldPending.json.id,expected_version:oldPending.json.version})).status,404);
+  assert.equal((await call('/api/jobs/cancel',a,{job_id:oldPending.json.id,expected_version:oldPending.json.version+1})).status,409);
   // New consent for exactly the same sources must not silently renew an already queued old job.
   const oldInput=payload('publish_sample',clock.now+60000,'2026-12-24'),old=await enqueue(oldInput);assert.equal(old.status,200);
-  const revoked=await call('/api/onboarding/revoke',c,scoped(scope));scope=await approve(revoked.json.version);assert.equal((await enqueue(oldInput)).status,409);clock.now+=60000;
+  const revoked=await call('/api/onboarding/revoke',c,scoped(scope));assert.equal(revoked.status,200);
+  const cancelled=await call('/api/jobs/cancel',a,{job_id:oldPending.json.id,expected_version:oldPending.json.version});
+  assert.equal(cancelled.status,200);assert.equal(cancelled.json.state,'cancelled');
+  const journal=await call('/api/jobs/history?id='+oldPending.json.id,a);assert.deepEqual(journal.json.events.map((e:any)=>e.state),['queued','cancelled']);
+  scope=await approve(revoked.json.version);assert.equal((await enqueue(oldInput)).status,409);clock.now+=60000;
   const stale=(await tick()).json.processed;assert.equal(stale.id,old.json.id);assert.equal(stale.state,'failed');assert.equal(stale.error_code,'AUTHORIZATION_REVOKED');assert.equal(n('portal_publications'),1);
   // Admitted claim cannot bypass later revocation.
   const queued=await enqueue(payload('publish_sample',clock.now,'2026-12-24'));assert.equal(queued.status,200);
