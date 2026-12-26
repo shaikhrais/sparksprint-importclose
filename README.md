@@ -92,3 +92,5 @@ A separate Cloudflare Pages staging project now hosts only the existing portal U
 Build a fresh synthetic static staging bundle locally using `node qa/build-static-preview.mjs /path/to/new-output-directory`. This captures actual fixture API checkpoints and mock connector test results; the browser replays only allowed bundled source-processing steps in memory. No network access, deployment, customer data, real identity or real provider access occurs during the build. The portal serves an original generated Canadian logistics PNG locally.
 
 W09.C protects the private browser workspace against stale cross-tab cookie context; W09.D adds the [fictional service scope and quote request/receipt](docs/W09-D-PILOT-SCOPE.md) on the Master service dashboard. Customer input, admin-entered sample CAD amounts, and acknowledgements are fixture-only and do not create a real offer, contract, charge or onboarding consent.
+
+W09.E adds a distinct [controlled private fixture mode](docs/W09-E-CONTROLLED-PORTAL.md), invoked with `node src/portal.ts --controlled`. No production admission or provider activation.

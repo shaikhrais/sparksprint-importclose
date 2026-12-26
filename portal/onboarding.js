@@ -12,7 +12,7 @@ function onboardingView(mode){
    const action=(label,path,payload,primary=false)=>{
     const b=button(label,async()=>{
      if(inFlight||!root.isConnected)return;inFlight=true;controls.querySelectorAll('button').forEach(x=>x.disabled=true);
-     try{await api('/api/onboarding/'+path,'POST',payload);await root.load();status('Sample onboarding updated. No real consent or external data transfer.')}
+     try{await api('/api/onboarding/'+path,'POST',payload);if(data?.controlled_intake_required)await refresh();else await root.load();status('Sample onboarding updated. No real consent or external data transfer.')}
      catch(e){status('Onboarding action failed: '+e.message);await root.load()}
      finally{inFlight=false}
     },primary?'primary':'secondary');controls.append(b);

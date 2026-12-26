@@ -127,9 +127,9 @@ test('W21 backup, restore, prior v10 upgrade and tamper rejection',async()=>{
  try{
   p=await setup(true,join(dir,'store'));let a=await p.login('admin-a');
   // Simulate the old v10 schema; upgrade must not auto-release old reports.
-  p.db.exec('DROP TABLE pilot_scope_events; DROP TABLE evidence_request_events; DROP TABLE evidence_requests; DROP TABLE onboarding_events; DROP TABLE reconcile_job_events; DROP TABLE reconcile_jobs; DROP TABLE reconcile_job_schedules; DROP TABLE review_export_receipts; DROP TABLE review_exports; PRAGMA user_version=10');
+  p.db.exec('DROP TABLE controlled_portal_mode; DROP TABLE pilot_scope_events; DROP TABLE evidence_request_events; DROP TABLE evidence_requests; DROP TABLE onboarding_events; DROP TABLE reconcile_job_events; DROP TABLE reconcile_jobs; DROP TABLE reconcile_job_schedules; DROP TABLE review_export_receipts; DROP TABLE review_exports; PRAGMA user_version=10');
   await p.close();p=undefined;
-  p=await setup(true,join(dir,'store'));a=await p.login('admin-a');assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,15);assert.equal((await p.list(a)).length,0);
+  p=await setup(true,join(dir,'store'));a=await p.login('admin-a');assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,16);assert.equal((await p.list(a)).length,0);
   let c=await p.login('customer-a');const v=await p.preview(a),r=(await p.release(a,v)).json,id=r.id;assert.equal((await p.call('/api/review-exports/ack',c,{export_id:id,snapshot_sha256:r.snapshot_sha256})).status,200);
   const path='/api/review-exports/download?id='+id+'&format=zip',original=Buffer.from(await (await p.request(path,c)).arrayBuffer()),list=await p.list(c);validateFixtureStorage(p.db);
   await backupFixtureDatabase(p.db,join(dir,'backup'));await p.close();p=undefined;

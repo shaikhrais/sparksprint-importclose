@@ -51,21 +51,30 @@ async function body(req:IncomingMessage,max=2048):Promise<Dict>{
  try{const j=JSON.parse(bytes.toString('utf8'));if(!j||typeof j!=='object'||Array.isArray(j))throw Error();return j}catch{throw new PortalError(400,'INVALID_JSON')}
 }
 const exact=(o:Dict,keys:string[])=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
-export function createPortal(preload=true,storageDir?:string,options:{scheduler?:boolean,jobClock?:()=>number,onboardingClock?:()=>number,pollMs?:number}={}){
+export function createPortal(preload=true,storageDir?:string,options:{controlled?:boolean,scheduler?:boolean,jobClock?:()=>number,onboardingClock?:()=>number,pollMs?:number}={}){
  if(process.env.NODE_ENV==='production')throw Error('Synthetic portal cannot start in production mode');
+ const controlled=options.controlled===true;
+ if(controlled&&(preload||!storageDir||options.scheduler))throw Error('Controlled mode requires empty persistent fixture storage and no scheduler');
  if(options.scheduler&&!storageDir)throw Error('Local scheduler requires persistent fixture storage');
  if(options.pollMs!==undefined&&(!Number.isInteger(options.pollMs)||options.pollMs<50||options.pollMs>60000))throw Error('Invalid fixture poll interval');
  const db=storageDir?openFixtureDatabase(storageDir):openLocal(),service=createLocalService(db);
- if(!db.prepare('SELECT 1 FROM tenants LIMIT 1').get()){
+ const initialized=!!db.prepare('SELECT 1 FROM tenants LIMIT 1').get(),storedControlled=!!db.prepare('SELECT 1 FROM controlled_portal_mode').get();
+ if(initialized&&storedControlled!==controlled){db.close();throw Error('Controlled fixture mode mismatch; use a separate fresh store')}
+ if(!initialized){
   loadFixtures(db,false);
   db.exec('BEGIN IMMEDIATE');try{
    for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']]){db.prepare('INSERT INTO users(id,enabled) VALUES(?,1)').run(p.user);db.prepare("INSERT INTO memberships(tenant_id,user_id,role,enabled) VALUES(?,?,'customer_admin',1)").run(p.tenant,p.user)}
-   db.exec('INSERT INTO portal_fixture_instance VALUES(1,1);COMMIT');
+   db.exec('INSERT INTO portal_fixture_instance VALUES(1,1)');if(controlled)db.exec('INSERT INTO controlled_portal_mode VALUES(1,1)');db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');db.close();throw e;}
  }
  const evidenceRequests=createEvidenceRequests(db);
  const pilotScope=createPilotScope(db);
  const onboarding=createOnboarding(db,options.onboardingClock);
+ const currentIntake=(s:Session)=>{if(controlled)onboarding.assertCurrentIntake(s.persona.tenant,s.persona.user)};
+ const canProcess=(s:Session)=>{try{return onboarding.assertCurrentIntake(s.persona.tenant,s.persona.user)}catch{return false}};
+ // Keep the current permission/receipt read and all writes in one SQLite writer
+ // transaction; another opener cannot revoke or change evidence between them.
+ const withControlledScope=<T>(s:Session,fn:()=>T):T=>controlled?transaction(db,()=>{currentIntake(s);return fn()}):fn();
  const ocr=createOCRReviewQueue(makeFixtureScan,db);
  const sessions=new Map<string,BrowserSession>(),limits=new Map<string,{start:number,count:number}>();
  const throttle=(key:string,max:number)=>{
@@ -96,6 +105,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
   return {sources:rows(p.tenant)};
  }
  function promote(s:Session){
+  currentIntake(s);
   const {persona:p,token}=s,sourceRows=rows(p.tenant);
   if(sourceRows.length!==DATASETS.length||sourceRows.some(r=>r.job_state!=='succeeded'))throw new PortalError(409,'STAGE_ALL_SAMPLE_FILES_FIRST');
   if(sourceRows.every(r=>r.batch_id))return {duplicate:true,sources:sourceRows};
@@ -113,6 +123,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
   return {...result,sources:rows(p.tenant)};
  }
  function reconcile(s:Session,asOf:string){
+  currentIntake(s);
   if(!validCell('date',asOf))throw new PortalError(400,'INVALID_AS_OF');
   const {persona:p,token}=s,sourceRows=rows(p.tenant);
   if(sourceRows.length!==DATASETS.length||sourceRows.some(r=>!r.batch_id))throw new PortalError(409,'PROMOTE_SAMPLE_FILES_FIRST');
@@ -188,6 +199,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
   });
  }
  const jobs=createReconciliationJobs(db,(tenant,user,asOf)=>{
+  if(controlled)throw new JobBlocked('AUTHORIZATION_REVOKED');
   const p=[PERSONAS['admin-a'],PERSONAS['admin-b']].find(p=>p.tenant===tenant&&p.user===user);
   if(!p)throw new JobBlocked('AUTHORIZATION_REVOKED');
   let token:string;try{token=service.issueFixtureSession(user)}catch{throw new JobBlocked('AUTHORIZATION_REVOKED')}
@@ -205,7 +217,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
  function dashboard(s:Session){
   const {persona:p,token}=s,pub=publication(p.tenant),sources=rows(p.tenant),reports=pub?pub.ids.map(id=>requireReply(service.getReconciliationRun(token,p.tenant,id),[200])):[];
   const reviewRows=pub?db.prepare('SELECT r.run_id,r.issue_id,r.state,r.created_ms FROM finding_reviews r WHERE r.tenant_id=? AND r.id=(SELECT max(x.id) FROM finding_reviews x WHERE x.tenant_id=r.tenant_id AND x.run_id=r.run_id AND x.issue_id=r.issue_id) ORDER BY r.id').all(p.tenant).filter(r=>pub.ids.includes(String(r.run_id))):[];
-  return {mode:p.mode,tenant_name:p.name,fixture:p.fixture,fixture_only:true,as_of:pub?.as_of??DEMO_DATE,reports,reviews:reviewRows,progress:{expected:DATASETS.length,staged:sources.filter(r=>r.job_state==='succeeded').length,promoted:sources.filter(r=>r.batch_id).length,reported:reports.length===4},layers:LAYERS,...(p.mode==='admin'?{sources}: {})};
+  return {mode:p.mode,tenant_name:p.name,fixture:p.fixture,fixture_only:true,as_of:pub?.as_of??DEMO_DATE,reports,reviews:reviewRows,progress:{expected:DATASETS.length,staged:sources.filter(r=>r.job_state==='succeeded').length,promoted:sources.filter(r=>r.batch_id).length,reported:reports.length===4},layers:LAYERS,...(controlled?{controlled_intake_required:true,controlled_intake_ready:canProcess(s)}:{}),...(p.mode==='admin'?{sources}: {})};
  }
  function finding(s:Session,runId:string,issueId:string,history=false){
   const pub=publication(s.persona.tenant);if(!pub?.ids.includes(runId)&&!(history&&db.prepare('SELECT 1 FROM portal_publications WHERE tenant_id=? AND (procurement_id=? OR operations_id=? OR customs_finance_id=? OR cost_audit_id=?)').get(s.persona.tenant,runId,runId,runId,runId)))throw new PortalError(404,'NOT_FOUND');
@@ -269,7 +281,15 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
     const action=path.split('/').at(-1) as 'propose'|'authorize'|'accept'|'intake'|'revoke';
     const fields=action==='propose'?['expected_version']:['expected_version','scope_sha256',...(['authorize','accept'].includes(action)?['confirm']:[])];
     if(!exact(b,fields))throw new PortalError(400,'UNEXPECTED_FIELDS');
-    send(res,200,onboarding.change(s.persona.tenant,s.persona.user,action,b,()=>stage(s)));return;
+    const result=transaction(db,()=>{
+     if(controlled&&(action==='accept'||action==='intake')){
+      const tenant=s.persona.tenant,customer=tenant==='TENANT-DEMO-A'?'ALICE':'BOB';
+      if(!db.prepare("SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.user_id=? AND m.role='customer_admin' AND m.enabled=1 AND u.enabled=1").get(tenant,customer))throw new PortalError(409,'CONTROLLED_CUSTOMER_REVOKED');
+     }
+     const next=onboarding.change(s.persona.tenant,s.persona.user,action,b,()=>stage(s));
+     if(controlled&&action==='intake')currentIntake(s);
+     return next;
+    });send(res,200,result);return;
    }
    if(method==='GET'&&path==='/api/dashboard'){send(res,200,dashboard(s));return;}
    if(method==='POST'&&path==='/api/logout'){const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
@@ -304,6 +324,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
     send(res,200,acknowledgeReviewExport(db,s.persona.tenant,s.persona.user,b.export_id,b.snapshot_sha256));return;
    }
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
+   if(controlled&&method==='POST'&&(path==='/api/stage'||path.startsWith('/api/ocr/')||path.startsWith('/api/jobs/')))throw new PortalError(409,'CONTROLLED_SCOPE_PATH_DISABLED');
    if(method==='GET'&&path==='/api/jobs'){
     if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,{...jobs.list(s.persona.tenant,s.persona.user),automatic_worker:!!options.scheduler});return;
@@ -328,7 +349,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
    if(method==='POST'&&path==='/api/review-exports/release'){
     throttle(s.key+':action',20);const b=await body(req);active();
     if(!exact(b,['publication_id','approval_sha256']))throw new PortalError(400,'UNEXPECTED_FIELDS');
-    send(res,200,releaseReviewExport(db,s.persona.tenant,s.persona.user,b.publication_id,b.approval_sha256));return;
+    send(res,200,withControlledScope(s,()=>releaseReviewExport(db,s.persona.tenant,s.persona.user,b.publication_id,b.approval_sha256)));return;
    }
    if(method==='GET'&&path==='/api/exceptions/history'){
     if([...url.searchParams.keys()].length!==1)throw new PortalError(400,'UNEXPECTED_FIELDS');
@@ -366,8 +387,8 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
    }
    if(method==='POST'&&path==='/api/ocr/import'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,importReviewed(s,b.as_of));return;}
    if(method==='POST'&&path==='/api/stage'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'NO_EXTERNAL_FILES');send(res,200,stage(s));return;}
-   if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,promote(s));return;}
-   if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,reconcile(s,b.as_of));return;}
+   if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,withControlledScope(s,()=>promote(s)));return;}
+   if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,withControlledScope(s,()=>reconcile(s,String(b.as_of))));return;}
    if(method==='GET'&&path==='/api/evidence'){
     const f=finding(s,url.searchParams.get('run_id')??'',url.searchParams.get('issue_id')??'',true);
     const rows=f.evidence.map(e=>{const r=db.prepare('SELECT r.body,s.sha256 FROM canonical_rows r JOIN source_files s ON s.tenant_id=r.tenant_id AND s.id=r.source_id WHERE r.tenant_id=? AND r.dataset=? AND r.row_key=? AND r.revision=? AND r.source_id=? AND r.source_row=?').get(s.persona.tenant,e.dataset,e.row_key,e.revision,e.source_id,e.source_row);if(!r||r.sha256!==e.source_sha256)throw new PortalError(422,'EVIDENCE_UNAVAILABLE');const lineage=db.prepare(`SELECT l.dataset,l.review_digest,l.approval_digest,l.upload_id,l.batch_id,pr.disposition,
@@ -403,7 +424,8 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
 
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
- const portal=createPortal(!process.argv.includes('--empty'),process.argv.includes('--persistent')?resolve('private-data'):undefined,{scheduler:process.argv.includes('--scheduler')}),port=Number(process.env.PORT??4173);
+ const controlled=process.argv.includes('--controlled');
+ const portal=createPortal(!controlled&&!process.argv.includes('--empty'),controlled?resolve('private-controlled-data'):process.argv.includes('--persistent')?resolve('private-data'):undefined,{controlled,scheduler:process.argv.includes('--scheduler')}),port=Number(process.env.PORT??4173);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local port');
  portal.server.listen(port,'127.0.0.1',()=>console.log('Synthetic ImportClose portal: http://127.0.0.1:'+port));
 }
