@@ -3,14 +3,16 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {DatabaseSync} from 'node:sqlite';
 import {createPortal} from '../src/portal.ts';
 import {backupFixtureDatabase,restoreFixtureDatabase} from '../src/fixture-storage.ts';
 const A='TENANT-DEMO-A',B='TENANT-DEMO-B',date='2026-12-23';
 test('controlled fixture requires distinct durable store and active, exact approved source scope; no legacy bypass',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'ic-controlled-')),store=join(dir,'controlled'),clock={now:Date.parse('2026-12-23T18:00:00Z')};
- let p:ReturnType<typeof createPortal>|undefined;
+ let p:ReturnType<typeof createPortal>|undefined,writer:DatabaseSync|undefined,probe=false,writerBlocked=false;
+ const now=()=>{if(probe&&writer){probe=false;try{writer.exec('BEGIN IMMEDIATE');writer.exec('ROLLBACK');writerBlocked=false}catch(e){writerBlocked=/locked/i.test(String(e))}}return clock.now};
  async function start(){
-  p=createPortal(false,store,{controlled:true,onboardingClock:()=>clock.now});
+  p=createPortal(false,store,{controlled:true,onboardingClock:now});
   await new Promise<void>(resolve=>p!.server.listen(0,'127.0.0.1',resolve));const addr=p.server.address();assert.ok(addr&&typeof addr!=='string');const base='http://127.0.0.1:'+addr.port;
   const call=async(path:string,cookie='',body?:unknown)=>{
    const headers:Record<string,string>={Cookie:cookie};if(body!==undefined){headers.Origin=base;headers['Content-Type']='application/json'}
@@ -41,9 +43,11 @@ test('controlled fixture requires distinct durable store and active, exact appro
   p!.db.prepare('UPDATE staged_csv_rows SET cells=? WHERE tenant_id=? AND upload_id=? AND row_no=?').run('[]',A,row.upload_id,row.row_no);
   assert.equal((await call('/api/promote',a,{})).status,422);assert.equal(n('canonical_rows'),0);
   p!.db.prepare('UPDATE staged_csv_rows SET cells=? WHERE tenant_id=? AND upload_id=? AND row_no=?').run(row.cells,A,row.upload_id,row.row_no);
-  assert.equal((await call('/api/promote',a,{})).status,200);assert.equal((await call('/api/reconcile',a,{as_of:date})).status,200);
+  writer=new DatabaseSync(join(store,'portal.sqlite'));
+  async function protectedCall(path:string,body:unknown){probe=true;writerBlocked=false;const r=await call(path,a,body);assert.equal(probe,false,'current scope was checked '+path);assert.equal(writerBlocked,true,'competing writer blocked while checking authority '+path);return r}
+  assert.equal((await protectedCall('/api/promote',{})).status,200);assert.equal((await protectedCall('/api/reconcile',{as_of:date})).status,200);
   let v=(await call('/api/review-exports/preview',a)).json;
-  assert.equal((await call('/api/review-exports/release',a,{publication_id:v.snapshot.publication_id,approval_sha256:v.approval_sha256})).status,200);
+  assert.equal((await protectedCall('/api/review-exports/release',{publication_id:v.snapshot.publication_id,approval_sha256:v.approval_sha256})).status,200);writer.close();writer=undefined;
   const revoked=await call('/api/onboarding/revoke',c,scoped(intake.json));assert.equal(revoked.status,200);
   assert.equal((await call('/api/reconcile',a,{as_of:'2026-12-24'})).status,409);
   assert.equal((await call('/api/review-exports/release',a,{publication_id:v.snapshot.publication_id,approval_sha256:v.approval_sha256})).status,409);
@@ -58,5 +62,5 @@ test('controlled fixture requires distinct durable store and active, exact appro
   assert.equal((await call('/api/reconcile',a,{as_of:'2026-12-24'})).status,200);
   clock.now=next.json.expires_ms;assert.equal((await call('/api/promote',a,{})).status,409);assert.equal((await call('/api/reconcile',a,{as_of:'2026-12-25'})).status,409);
   assert.equal(n('portal_publications'),2);assert.equal(n('portal_publications',B),0);
- }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
+ }finally{writer?.close();if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
 });

@@ -72,6 +72,9 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
  const onboarding=createOnboarding(db,options.onboardingClock);
  const currentIntake=(s:Session)=>{if(controlled)onboarding.assertCurrentIntake(s.persona.tenant,s.persona.user)};
  const canProcess=(s:Session)=>{try{return onboarding.assertCurrentIntake(s.persona.tenant,s.persona.user)}catch{return false}};
+ // Keep the current permission/receipt read and all writes in one SQLite writer
+ // transaction; another opener cannot revoke or change evidence between them.
+ const withControlledScope=<T>(s:Session,fn:()=>T):T=>controlled?transaction(db,()=>{currentIntake(s);return fn()}):fn();
  const ocr=createOCRReviewQueue(makeFixtureScan,db);
  const sessions=new Map<string,BrowserSession>(),limits=new Map<string,{start:number,count:number}>();
  const throttle=(key:string,max:number)=>{
@@ -346,7 +349,7 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
    if(method==='POST'&&path==='/api/review-exports/release'){
     throttle(s.key+':action',20);const b=await body(req);active();
     if(!exact(b,['publication_id','approval_sha256']))throw new PortalError(400,'UNEXPECTED_FIELDS');
-    currentIntake(s);send(res,200,releaseReviewExport(db,s.persona.tenant,s.persona.user,b.publication_id,b.approval_sha256));return;
+    send(res,200,withControlledScope(s,()=>releaseReviewExport(db,s.persona.tenant,s.persona.user,b.publication_id,b.approval_sha256)));return;
    }
    if(method==='GET'&&path==='/api/exceptions/history'){
     if([...url.searchParams.keys()].length!==1)throw new PortalError(400,'UNEXPECTED_FIELDS');
@@ -384,8 +387,8 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
    }
    if(method==='POST'&&path==='/api/ocr/import'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,importReviewed(s,b.as_of));return;}
    if(method==='POST'&&path==='/api/stage'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'NO_EXTERNAL_FILES');send(res,200,stage(s));return;}
-   if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,promote(s));return;}
-   if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,reconcile(s,b.as_of));return;}
+   if(method==='POST'&&path==='/api/promote'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');send(res,200,withControlledScope(s,()=>promote(s)));return;}
+   if(method==='POST'&&path==='/api/reconcile'){throttle(s.key+':action',20);const b=await body(req);active();if(!exact(b,['as_of'])||typeof b.as_of!=='string')throw new PortalError(400,'INVALID_AS_OF');send(res,200,withControlledScope(s,()=>reconcile(s,String(b.as_of))));return;}
    if(method==='GET'&&path==='/api/evidence'){
     const f=finding(s,url.searchParams.get('run_id')??'',url.searchParams.get('issue_id')??'',true);
     const rows=f.evidence.map(e=>{const r=db.prepare('SELECT r.body,s.sha256 FROM canonical_rows r JOIN source_files s ON s.tenant_id=r.tenant_id AND s.id=r.source_id WHERE r.tenant_id=? AND r.dataset=? AND r.row_key=? AND r.revision=? AND r.source_id=? AND r.source_row=?').get(s.persona.tenant,e.dataset,e.row_key,e.revision,e.source_id,e.source_row);if(!r||r.sha256!==e.source_sha256)throw new PortalError(422,'EVIDENCE_UNAVAILABLE');const lineage=db.prepare(`SELECT l.dataset,l.review_digest,l.approval_digest,l.upload_id,l.batch_id,pr.disposition,
