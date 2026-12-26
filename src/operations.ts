@@ -6,9 +6,10 @@ const categories:Record<string,string>={
  fixture_onboarding_proposed:'scope_proposed',fixture_onboarding_authorized:'scope_authorized',fixture_onboarding_accepted:'scope_accepted',fixture_onboarding_intake_verified:'intake_verified',fixture_onboarding_revoked:'scope_revoked',
  fixture_evidence_requested:'evidence_requested',fixture_evidence_responded:'evidence_responded',fixture_evidence_closed:'evidence_closed',fixture_evidence_cancelled:'evidence_cancelled',
  fixture_report_published:'report_published',fixture_review_export_released:'report_released',fixture_review_export_receipt:'report_receipt',
+ fixture_pilot_scope_request:'pilot_scope_requested',fixture_pilot_scope_draft_quote:'pilot_quote_drafted',fixture_pilot_scope_acknowledge:'pilot_quote_receipt',fixture_pilot_scope_withdraw:'pilot_scope_withdrawn',
  fixture_candidate_review:'candidate_review',fixture_ocr_reviewed:'document_review',fixture_ocr_imported:'document_intake',fixture_extraction_reviewed:'document_review'
 };
-const customerVisible=new Set(['evidence_requested','evidence_responded','evidence_closed','evidence_cancelled','scope_proposed','scope_authorized','scope_accepted','intake_verified','scope_revoked','report_published','report_released','report_receipt']);
+const customerVisible=new Set(['evidence_requested','evidence_responded','evidence_closed','evidence_cancelled','scope_proposed','scope_authorized','scope_accepted','intake_verified','scope_revoked','pilot_scope_requested','pilot_quote_drafted','pilot_quote_receipt','pilot_scope_withdrawn','report_published','report_released','report_receipt']);
 const customerOperations=Object.entries(categories).filter(([,category])=>customerVisible.has(category)).map(([operation])=>operation);
 const states=['queued','running','retry_wait','succeeded','failed','cancelled'] as const;
 const ingestionStates=['queued','running','succeeded','rejected','dead'] as const;

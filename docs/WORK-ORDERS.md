@@ -216,3 +216,7 @@ Confirmed W09.A gap: after 301 ordinary internal records and 301 denied publicat
 
 ## W09.C — browser workspace context (candidate, 2026-12-26)
 Confirmed source-level cross-tab stale-cookie consistency gap: browser-origin cookie may switch independently of the prior tab's displayed company. Add non-authoritative per-login context echo for browser requests/direct assets, stale-response suppression, and cross-tab invalidation, while preserving cookie/membership/role authority, 51 routes and static replay boundaries. Actual isolated browser/HTTP regression and all existing tests required. See [W09.C](W09-C-WORKSPACE-CONTEXT.md). No production admission or deployment.
+
+
+## W09.D — fictional service request and quote receipt (candidate, 2026-12-26)
+Bridge the existing import service planner to an actual durable sample request, role-scoped admin manually entered CAD fee draft and customer receipt-only acknowledgement/withdrawal. Append-only v15 events, revision/digest and UUID replay validation, no real contract, payment, onboarding consent, external email or provider action. Preserve existing 51 fixture operations and add five exact documented operations with full contract and browser tests. See [W09.D](W09-D-PILOT-SCOPE.md); local and isolated hosted scope only.

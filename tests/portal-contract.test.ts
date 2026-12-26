@@ -199,5 +199,15 @@ test('exception assignment, state, reminders and receipt responses match contrac
   assert.equal((await p.ok('/api/exceptions/ack','POST',ack,a)).duplicate,true);
  }finally{await p.close()}
 });
+test('fictional scope, quote draft, receipt and withdrawal all conform to their API contracts',async()=>{
+ const p=await setup(false);try{
+  const a=await p.login('admin-a'),c=await p.login('customer-a');
+  assert.equal((await p.ok('/api/pilot-scope','GET',{},c)).state,'not_started');
+  const r=await p.ok('/api/pilot-scope/request','POST',{request_id:randomUUID(),expected_version:0,confirm:true,direction:'import',services:['suppliers'],shipments:20,labour_rate_minor:3500},c);assert.equal(r.state,'requested');
+  const d=await p.ok('/api/pilot-scope/draft-quote','POST',{request_id:randomUUID(),expected_version:r.version,confirm:true,scope_sha256:r.scope.scope_sha256,setup_minor:25000,monthly_minor:10000},a);assert.equal(d.state,'quote_drafted');
+  const q=await p.ok('/api/pilot-scope/acknowledge','POST',{request_id:randomUUID(),expected_version:d.version,confirm:true,quote_sha256:d.quote.quote_sha256},c);assert.equal(q.commercial_commitment,false);
+  const w=await p.ok('/api/pilot-scope/withdraw','POST',{request_id:randomUUID(),expected_version:q.version,confirm:true,scope_sha256:q.scope.scope_sha256},c);assert.equal(w.state,'withdrawn');
+ }finally{await p.close()}
+});
 // The full contract suite cannot silently omit an operation or a 200 response envelope.
 test.after(()=>assert.deepEqual([...successful].sort(),PORTAL_ROUTES.map(r=>r.method+' '+r.path).sort()));
