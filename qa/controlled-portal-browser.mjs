@@ -31,12 +31,22 @@ try{
  await act(a,'Queue reconciliation','/api/jobs/enqueue');await a.getByText(/Scope fingerprint:/).first().waitFor();
  await act(a,'Process one due job','/api/jobs/tick');await a.getByText('succeeded',{exact:true}).first().waitFor();
  const tenant='TENANT-DEMO-A',actor='PORTAL_ADMIN_A',asOf='2026-12-23';
+ const earlier=portal.jobs.list(tenant,actor).jobs.find(j=>j.state==='succeeded');assert.ok(earlier);
  const request=()=>({request_id:randomUUID(),mode:'dry_run',as_of:asOf,due_ms:Date.now()+3600000});
  const old=portal.jobs.enqueue(tenant,actor,request());
  for(let i=0;i<52;i++){const row=portal.jobs.enqueue(tenant,actor,request());portal.jobs.control(tenant,actor,row.id,row.version,'cancel')}
  // Actual browser reload of the queue must show the older unfinished job and its controls.
  await a.getByRole('button',{name:'Refresh',exact:true}).click();
  const oldCard=a.getByText('Job #'+old.id+' · '+asOf,{exact:true}).locator('..');
+ await oldCard.getByRole('button',{name:'Cancel job',exact:true}).waitFor();
+ await a.getByRole('button',{name:'Older finished jobs',exact:true}).click();
+ const earlierCard=a.getByText('Job #'+earlier.id+' · '+earlier.as_of,{exact:true}).locator('..');
+ await earlierCard.getByRole('button',{name:'View attempts',exact:true}).waitFor();
+ await oldCard.getByRole('button',{name:'Cancel job',exact:true}).waitFor();
+ await earlierCard.getByRole('button',{name:'View attempts',exact:true}).click();
+ await earlierCard.getByRole('table').waitFor();assert.match(await earlierCard.getByRole('table').innerText(),/succeeded/);
+ await a.getByRole('button',{name:'Latest finished jobs',exact:true}).click();
+ await a.getByRole('button',{name:'Older finished jobs',exact:true}).waitFor();
  await oldCard.getByRole('button',{name:'Cancel job',exact:true}).waitFor();
  await act(a,'Queue reconciliation','/api/jobs/enqueue');await a.getByText('queued',{exact:true}).first().waitFor();
  await nav(a,'Data workflow');

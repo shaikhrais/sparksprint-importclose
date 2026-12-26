@@ -88,6 +88,7 @@ test('successful API samples conform to documented response envelopes and replay
   const job=await p.ok('/api/jobs/enqueue','POST',payload,a);assert.equal((await p.ok('/api/jobs/enqueue','POST',payload,a)).duplicate,true);
   assert.equal((await p.call('/api/jobs/enqueue','POST',{...payload,mode:'publish_sample'},a)).status,409);
   await p.ok('/api/jobs/history?id='+job.id,'GET',{},a);await p.ok('/api/jobs/tick','POST',{},a);
+  await p.ok('/api/jobs/older?before_id=1','GET',{},a);
   const preview=await p.ok('/api/review-exports/preview','GET',{},a);
   const approved=await p.ok('/api/review-exports/release','POST',{publication_id:pub.id,approval_sha256:preview.approval_sha256},a);
   await p.ok('/api/review-exports','GET',{},c);await p.ok('/api/review-exports/item?id='+approved.id,'GET',{},c);

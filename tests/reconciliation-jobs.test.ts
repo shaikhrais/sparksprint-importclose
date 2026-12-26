@@ -128,3 +128,21 @@ test('W22 explicit persistent worker automatically polls opted-in schedule; v11 
   validateFixtureStorage(p.db);
  }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
 });
+
+test('W22 real queue bound preserves 25 active jobs and rejects an invalid over-cap store',async()=>{
+ const p=await setup();try{
+  const a=await p.login('admin-a'),b=await p.login('admin-b'),ids:number[]=[];
+  for(let i=0;i<25;i++)ids.push(p.jobs.enqueue(A,adminA,payload(p.clock.now,'dry_run',date,p.clock.now+60000)).id);
+  const limit=await p.queue(a,payload(p.clock.now,'dry_run',date,p.clock.now+60000));
+  assert.equal(limit.status,409);assert.equal(limit.json.error,'JOB_QUEUE_LIMIT');
+  const q=await p.list(a);assert.equal(q.pending,25);assert.equal(q.jobs.length,25);
+  assert.deepEqual(q.jobs.map((j:any)=>j.id),ids.slice().reverse());
+  assert.equal((await p.queue(b,payload(p.clock.now,'dry_run',date,p.clock.now+60000))).status,200);
+  assert.equal((await p.list(b)).pending,1);validateFixtureStorage(p.db);
+  // Deliberately forge a structurally valid extra local fixture job to prove admission cannot silently truncate an invalid store.
+  const template=ids[0],extra=Number(p.db.prepare('INSERT INTO reconcile_jobs(tenant_id,request_key,mode,as_of,due_ms,source_refs_json,source_sha,schedule_version,skipped_slots,created_by,created_ms) SELECT tenant_id,?,mode,as_of,due_ms,source_refs_json,source_sha,schedule_version,skipped_slots,created_by,created_ms FROM reconcile_jobs WHERE tenant_id=? AND id=?').run(randomUUID(),A,template).lastInsertRowid);
+  p.db.prepare("INSERT INTO reconcile_job_events(tenant_id,job_id,version,state,attempt,created_ms,available_ms) VALUES(?,?,1,'queued',0,?,?)").run(A,extra,p.clock.now,p.clock.now+60000);
+  assert.throws(()=>validateFixtureStorage(p.db),/JOB_QUEUE_LIMIT_INTEGRITY/);
+  assert.equal((await p.call('/api/jobs',a)).json.error,'JOB_QUEUE_LIMIT_INTEGRITY');
+ }finally{await p.close()}
+});

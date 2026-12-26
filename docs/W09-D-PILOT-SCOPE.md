@@ -22,7 +22,7 @@ New API operations:
 - POST /api/pilot-scope/acknowledge (customer)
 - POST /api/pilot-scope/withdraw (customer)
 
-The [OpenAPI contract](openapi.json) now documents 56 operations including these five. Every new mutation needs explicit confirm=true, exact allowed fields, current version and UUID. Replays with changed content are rejected. Admin/customer UI in actual private local workspace is role-gated; hosted static educational preview explicitly cannot save these requests or fees. No publication is performed.
+The [OpenAPI contract](openapi.json) documented 56 operations at this milestone, including these five. Every new mutation needs explicit confirm=true, exact allowed fields, current version and UUID. Replays with changed content are rejected. Admin/customer UI in actual private local workspace is role-gated; hosted static educational preview explicitly cannot save these requests or fees. No publication is performed.
 
 ## Acceptance
 

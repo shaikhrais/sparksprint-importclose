@@ -2,7 +2,7 @@
 
 ## Scope
 
-The local portal exposes its OpenAPI 3.1 contract at `GET /api/openapi.json`, or read the checked-in [openapi.json](openapi.json). Generate it with `npm run openapi:generate`. All 56 operations (including the contract itself) are listed by exact HTTP method and path. No external OpenAPI UI, hosting, dependency or real customer payload is required.
+The local portal exposes its OpenAPI 3.1 contract at `GET /api/openapi.json`, or read the checked-in [openapi.json](openapi.json). Generate it with `npm run openapi:generate`. All 57 operations (including the contract itself) are listed by exact HTTP method and path. No external OpenAPI UI, hosting, dependency or real customer payload is required.
 
 - Public within the existing loopback guard: fixture login and contract metadata only.
 - Both roles: own-tenant dashboard, published reports, document summary, tasks, approved exports and logout.

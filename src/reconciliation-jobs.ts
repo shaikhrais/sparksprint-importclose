@@ -89,13 +89,17 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now,
   const b=binding(db,j);if(!b||!scopeIntegrity(db,j,b)||clock()>=b.expires_ms)return false;
   try{const current=requireCurrent(j.tenant_id,j.created_by);return current.onboarding_version===b.onboarding_version&&current.scope_sha===b.scope_sha&&current.intake_sha===b.intake_sha&&current.expires_ms===b.expires_ms}catch{return false}
  }
- function list(t:string,a:string){
-  // Keep unfinished jobs visible even when newer terminal history fills the 50-row window.
-  // A deferred read snapshot makes membership, state, count and timeline pointers coherent without reserving a writer.
+ function list(t:string,a:string,beforeId?:number){
+  // Active work is always pinned, and each history page uses a strict exclusive terminal ID.
+  // A deferred snapshot keeps the active count, page and cursor coherent without reserving a writer.
   const read=()=>{
-   actor(db,t,a);
-   const jobs=(db.prepare("SELECT j.* FROM reconcile_jobs j JOIN reconcile_job_events e ON e.tenant_id=j.tenant_id AND e.job_id=j.id AND e.version=(SELECT max(x.version) FROM reconcile_job_events x WHERE x.tenant_id=j.tenant_id AND x.job_id=j.id) WHERE j.tenant_id=? ORDER BY (e.state IN ('queued','running','retry_wait')) DESC,j.id DESC LIMIT 50").all(t) as unknown as Job[]).map(j=>view(db,j));
-   return {fixture_only:true,server_ms:clock(),schedule:scheduleView(schedule(db,t)),jobs,pending:jobs.filter(j=>['queued','running','retry_wait'].includes(j.state)).length};
+   actor(db,t,a);if(beforeId!==undefined&&!id(beforeId))fail(400,'INVALID_JOB_QUERY');
+   const active=activeJobs(db,t).sort((a,b)=>b.id-a.id);
+   if(active.length>MAX_PENDING)fail(422,'JOB_QUEUE_LIMIT_INTEGRITY');
+   const limit=50-active.length;
+   const candidates=db.prepare("SELECT j.* FROM reconcile_jobs j JOIN reconcile_job_events e ON e.tenant_id=j.tenant_id AND e.job_id=j.id AND e.version=(SELECT max(x.version) FROM reconcile_job_events x WHERE x.tenant_id=j.tenant_id AND x.job_id=j.id) WHERE j.tenant_id=? AND e.state IN ('succeeded','failed','cancelled') AND (? IS NULL OR j.id<?) ORDER BY j.id DESC LIMIT ?").all(t,beforeId??null,beforeId??null,limit+1) as unknown as Job[];
+   const finished=candidates.slice(0,limit),jobs=[...active,...finished].map(j=>view(db,j));
+   return {fixture_only:true,server_ms:clock(),schedule:scheduleView(schedule(db,t)),jobs,pending:active.length,older_finished_before_id:candidates.length>limit?finished[finished.length-1].id:null};
   };
   if(db.isTransaction)return read();
   db.exec('BEGIN');
@@ -205,6 +209,7 @@ export function validateReconciliationJobStorage(db:DatabaseSync){
  if(scoped&&schedules.length)fail(422,'CONTROLLED_RECURRING_DISABLED');
  if(hasBinding&&!scoped&&db.prepare('SELECT 1 FROM controlled_job_scopes LIMIT 1').get())fail(422,'CONTROLLED_JOB_MODE_MISMATCH');
  for(const s of schedules){if(ADMINS[s.tenant_id as Tenant]!==s.created_by||s.version!==(versions.get(s.tenant_id)??0)+1||!epoch(s.first_due_ms)||!epoch(s.created_ms))fail(422,'INVALID_JOB_SCHEDULE');versions.set(s.tenant_id,s.version)}
+ const activeByTenant=new Map<string,number>();
  for(const j of db.prepare('SELECT * FROM reconcile_jobs ORDER BY id').all() as unknown as Job[]){
   const b=hasBinding?binding(db,j):undefined;
   if(scoped&&(!b||!scopeIntegrity(db,j,b)))fail(422,'CONTROLLED_JOB_SCOPE_INTEGRITY');
@@ -222,6 +227,7 @@ export function validateReconciliationJobStorage(db:DatabaseSync){
    if(!actual||actual.sha256!==r.source_sha||SHA(String(actual.body))!==r.body_sha)fail(422,'JOB_SOURCE_INTEGRITY');
   }
   const events=history(db,j.tenant_id,j.id);if(!events.length)fail(422,'JOB_EVENT_MISSING');
+  if(pending(events[events.length-1])){const count=(activeByTenant.get(j.tenant_id)??0)+1;if(count>MAX_PENDING)fail(422,'JOB_QUEUE_LIMIT_INTEGRITY');activeByTenant.set(j.tenant_id,count)}
   for(const [i,e] of events.entries()){
    const p=events[i-1];if(e.version!==i+1||!epoch(e.created_ms))fail(422,'JOB_EVENT_INTEGRITY');
    if(!p){if(e.state!=='queued'||e.attempt!==0||e.available_ms!==j.due_ms)fail(422,'JOB_EVENT_INTEGRITY')}
