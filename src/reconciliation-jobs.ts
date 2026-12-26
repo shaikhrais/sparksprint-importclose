@@ -89,7 +89,18 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now,
   const b=binding(db,j);if(!b||!scopeIntegrity(db,j,b)||clock()>=b.expires_ms)return false;
   try{const current=requireCurrent(j.tenant_id,j.created_by);return current.onboarding_version===b.onboarding_version&&current.scope_sha===b.scope_sha&&current.intake_sha===b.intake_sha&&current.expires_ms===b.expires_ms}catch{return false}
  }
- function list(t:string,a:string){actor(db,t,a);return {fixture_only:true,server_ms:clock(),schedule:scheduleView(schedule(db,t)),jobs:(db.prepare('SELECT * FROM reconcile_jobs WHERE tenant_id=? ORDER BY id DESC LIMIT 50').all(t) as unknown as Job[]).map(j=>view(db,j)),pending:activeJobs(db,t).length}}
+ function list(t:string,a:string){
+  // Keep unfinished jobs visible even when newer terminal history fills the 50-row window.
+  // A deferred read snapshot makes membership, state, count and timeline pointers coherent without reserving a writer.
+  const read=()=>{
+   actor(db,t,a);
+   const jobs=(db.prepare("SELECT j.* FROM reconcile_jobs j JOIN reconcile_job_events e ON e.tenant_id=j.tenant_id AND e.job_id=j.id AND e.version=(SELECT max(x.version) FROM reconcile_job_events x WHERE x.tenant_id=j.tenant_id AND x.job_id=j.id) WHERE j.tenant_id=? ORDER BY (e.state IN ('queued','running','retry_wait')) DESC,j.id DESC LIMIT 50").all(t) as unknown as Job[]).map(j=>view(db,j));
+   return {fixture_only:true,server_ms:clock(),schedule:scheduleView(schedule(db,t)),jobs,pending:jobs.filter(j=>['queued','running','retry_wait'].includes(j.state)).length};
+  };
+  if(db.isTransaction)return read();
+  db.exec('BEGIN');
+  try{const result=read();db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}
+ }
  function enqueue(t:string,a:string,input:Record<string,unknown>){
   actor(db,t,a);const now=clock(),{request_id,mode:m,as_of:asOf,due_ms:due}=input;
   if(!uuid(request_id)||!mode(m)||typeof asOf!=='string'||!validCell('date',asOf)||!epoch(due))fail(400,'INVALID_JOB_REQUEST');
