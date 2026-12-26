@@ -52,7 +52,7 @@ test('fictional request, manually drafted quote, verified receipt and durable te
   const backup=await backupFixtureDatabase(p!.db,join(dir,'backup'));assert.match(backup,/^[a-f0-9]{64}$/);
   await p!.close();p=undefined;
   assert.equal(restoreFixtureDatabase(join(dir,'backup'),join(dir,'restored')),backup);
-  const copy=createPortal(false,join(dir,'restored'));try{assert.deepEqual(createPilotScope(copy.db).view('TENANT-DEMO-A','ALICE'),withdrawn.body)}finally{await copy.close()}
+  const copy=createPortal(false,join(dir,'restored'));try{assert.deepEqual(createPilotScope(copy.db).view('TENANT-DEMO-A','ALICE'),withdrawn.body)}finally{copy.db.close()}
   ({call,login}=await start());const reread=await call('/api/pilot-scope',await login('customer-a'));assert.deepEqual(reread.body,withdrawn.body);
   assert.equal((await call('/api/pilot-scope',await login('admin-b'))).body.state,'not_started');
  }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
@@ -68,8 +68,8 @@ test('v14 private fixture migration adds empty pilot scope journal without chang
  const dir=mkdtempSync(join(tmpdir(),'ic-pilot-v14-'));let p:ReturnType<typeof createPortal>|undefined;
  try{
   p=createPortal(true,dir);const before=p.db.prepare('SELECT tenant_id,id,as_of FROM portal_publications ORDER BY id').all();assert.equal(before.length,2);
-  p.db.exec('DROP TABLE pilot_scope_events; PRAGMA user_version=14');await p.close();p=undefined;
+  p.db.exec('DROP TABLE pilot_scope_events; PRAGMA user_version=14');p.db.close();p=undefined;
   p=createPortal(true,dir);assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,15);assert.equal(Number(p.db.prepare('SELECT count(*) n FROM pilot_scope_events').get()?.n),0);
   assert.deepEqual(p.db.prepare('SELECT tenant_id,id,as_of FROM portal_publications ORDER BY id').all(),before);
- }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
+ }finally{if(p)p.db.close();rmSync(dir,{recursive:true,force:true})}
 });
