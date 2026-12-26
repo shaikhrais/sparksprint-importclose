@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {SCHEMAS,type Dataset} from './contract.ts';
 import {transaction} from './transaction.ts';
+import {parseCsv} from './csv.ts';
 const PERSONAS={'TENANT-DEMO-A':{fixture:'exception',admin:'PORTAL_ADMIN_A',customer:'ALICE'},'TENANT-DEMO-B':{fixture:'clean',admin:'PORTAL_ADMIN_B',customer:'BOB'}} as const;
 type Tenant=keyof typeof PERSONAS;
 type State='proposed'|'authorized'|'accepted'|'intake_verified'|'revoked';
@@ -35,10 +36,14 @@ function requirements(tenant:string):Requirement[]{
 const scopeHash=(tenant:string,expiry:number,list:Requirement[])=>sha(JSON.stringify({schema:1,tenant,purpose:'read_only_fixture_reconciliation',fixture_as_of:'2026-12-23',expires_ms:expiry,sources:list}));
 const events=(db:DatabaseSync,t:string)=>db.prepare('SELECT * FROM onboarding_events WHERE tenant_id=? ORDER BY version').all(t) as unknown as Event[];
 const latest=(db:DatabaseSync,t:string)=>db.prepare('SELECT * FROM onboarding_events WHERE tenant_id=? ORDER BY version DESC LIMIT 1').get(t) as unknown as Event|undefined;
-function receipt(db:DatabaseSync,t:string,req:Requirement[]){
+function receipt(db:DatabaseSync,t:string,req:Requirement[],exactRows=false){
  const refs=req.map(r=>{
   const x=db.prepare("SELECT u.id,u.sha256,u.row_count,u.filename,u.payload,u.status,j.state,(SELECT count(*) FROM staged_csv_rows s WHERE s.tenant_id=u.tenant_id AND s.upload_id=u.id) AS staged_rows FROM source_uploads u JOIN ingestion_jobs j ON j.tenant_id=u.tenant_id AND j.upload_id=u.id WHERE u.tenant_id=? AND u.dataset=? AND u.sha256=?").get(t,r.dataset,r.sha256);
   if(!x||x.filename!==r.filename||x.status!=='ready_for_mapping'||x.state!=='succeeded'||x.row_count!==r.row_count||x.staged_rows!==r.row_count||sha(x.payload as Uint8Array)!==r.sha256)fail(422,'ONBOARDING_INTAKE_INCOMPLETE');
+  if(exactRows){
+   const parsed=parseCsv(x.payload as Uint8Array),rows=db.prepare('SELECT row_no,cells,formula_count FROM staged_csv_rows WHERE tenant_id=? AND upload_id=? ORDER BY row_no').all(t,x.id);
+   if(rows.length!==parsed.rows.length||rows.some((row,i)=>row.row_no!==i+2||row.cells!==JSON.stringify(parsed.rows[i])||row.formula_count!==parsed.formulaCounts[i]))fail(422,'ONBOARDING_INTAKE_INTEGRITY');
+  }
   return [r.dataset,x.id,r.sha256,r.row_count];
  });
  return sha(JSON.stringify(refs));
@@ -54,6 +59,14 @@ export function createOnboarding(db:DatabaseSync,clock=Date.now){
   const expired=!!last&&last.state!=='revoked'&&now>=last.expires_ms;
   const blocked=!!db.prepare('SELECT 1 FROM ocr_import_links WHERE tenant_id=? LIMIT 1').get(t);
   return {fixture_only:true,live_admission:false,mode:a===persona(t).admin?'admin':'customer',state:last?(expired?'expired':last.state):'not_started',version:last?.version??0,scope_sha256:last?.scope_sha??null,expires_ms:last?.expires_ms??null,fixture_as_of:'2026-12-23',scope:'read_only_fixture_reconciliation',source_mode:'bundled_csv_only',source_requirements:req,source_count:req.length,expected_rows:req.reduce((n,r)=>n+r.row_count,0),intake_ready:!!last&&!expired&&last.state==='accepted'&&!blocked,intake_blocked_by_ocr:blocked,intake_verified:!!last&&!expired&&last.state==='intake_verified',history:events(db,t).slice(-50).map(e=>({version:e.version,state:e.state,role:e.actor_id===persona(t).admin?'admin':'customer',created_ms:e.created_ms,expires_ms:e.expires_ms,scope_sha256:e.scope_sha,intake_sha256:e.intake_sha}))};
+ }
+ function assertCurrentIntake(t:string,a:string){
+  actor(db,t,a);const p=persona(t);actor(db,t,p.customer,'customer');actor(db,t,p.admin,'admin');
+  const last=latest(db,t),req=requirements(t),now=clock();
+  if(!last||last.state!=='intake_verified'||!epoch(now)||now<last.created_ms||now>=last.expires_ms||last.scope_sha!==scopeHash(t,last.expires_ms,req))fail(409,'CONTROLLED_INTAKE_REQUIRED');
+  if(db.prepare('SELECT 1 FROM ocr_import_links WHERE tenant_id=? LIMIT 1').get(t)||last.intake_sha!==receipt(db,t,req,true))fail(422,'CONTROLLED_INTAKE_INTEGRITY');
+  validateOnboardingStorage(db);
+  return true;
  }
  function change(t:string,a:string,action:'propose'|'authorize'|'accept'|'intake'|'revoke',input:Record<string,unknown>,stage?:()=>unknown){
   actor(db,t,a,action==='authorize'||action==='revoke'?'customer':'admin');
@@ -84,7 +97,7 @@ export function createOnboarding(db:DatabaseSync,clock=Date.now){
    return view(t,a);
   });
  }
- return {view,change};
+ return {view,change,assertCurrentIntake};
 }
 export function validateOnboardingStorage(db:DatabaseSync){
  if(Number(db.prepare('PRAGMA user_version').get()?.user_version)<13)return;

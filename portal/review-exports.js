@@ -43,7 +43,7 @@ function reviewExportView(mode){
      const toggle=button('Inspect exact customer preview',()=>{previewDetail.hidden=!previewDetail.hidden;toggle.textContent=previewDetail.hidden?'Inspect exact customer preview':'Hide preview'});
      const previewDetail=showSnapshot(p.snapshot);previewDetail.hidden=true;
      const release=action(p.released_id?'Already released as #'+p.released_id:'Approve release for customer',async()=>{const r=await api('/api/review-exports/release','POST',{publication_id:p.snapshot.publication_id,approval_sha256:p.approval_sha256});await root.load();status('Sample release #'+r.id+' approved locally. No messages sent.');},'primary');
-     if(p.released_id){release.disabled=true;release.dataset.disabled='true'}
+     if(p.released_id||data?.controlled_intake_required&&!data.controlled_intake_ready){release.disabled=true;release.dataset.disabled='true';if(!p.released_id)preview.append(el('p','Renew approved controlled sample intake before release.','notice'))}
      preview.append(add(el('div',undefined,'controls'),toggle,release),previewDetail);
     }
     root.append(preview);

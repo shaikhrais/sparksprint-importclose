@@ -68,8 +68,8 @@ test('v14 private fixture migration adds empty pilot scope journal without chang
  const dir=mkdtempSync(join(tmpdir(),'ic-pilot-v14-'));let p:ReturnType<typeof createPortal>|undefined;
  try{
   p=createPortal(true,dir);const before=p.db.prepare('SELECT tenant_id,id,as_of FROM portal_publications ORDER BY id').all();assert.equal(before.length,2);
-  p.db.exec('DROP TABLE pilot_scope_events; PRAGMA user_version=14');p.db.close();p=undefined;
-  p=createPortal(true,dir);assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,15);assert.equal(Number(p.db.prepare('SELECT count(*) n FROM pilot_scope_events').get()?.n),0);
+  p.db.exec('DROP TABLE controlled_portal_mode; DROP TABLE pilot_scope_events; PRAGMA user_version=14');p.db.close();p=undefined;
+  p=createPortal(true,dir);assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,16);assert.equal(Number(p.db.prepare('SELECT count(*) n FROM pilot_scope_events').get()?.n),0);
   assert.deepEqual(p.db.prepare('SELECT tenant_id,id,as_of FROM portal_publications ORDER BY id').all(),before);
  }finally{if(p)p.db.close();rmSync(dir,{recursive:true,force:true})}
 });
