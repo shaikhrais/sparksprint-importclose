@@ -29,6 +29,7 @@ const PERSONAS={
 } as const;
 type Persona=typeof PERSONAS[keyof typeof PERSONAS];
 type Session={persona:Persona,token:string,expires:number};
+type BrowserSession=Session&{workspaceContext:string};
 type Dict=Record<string,unknown>;
 const obj=(x:unknown):Dict=>x&&typeof x==='object'&&!Array.isArray(x)?x as Dict:{};
 const STATIC:Record<string,[string,string]>={
@@ -64,7 +65,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
  const evidenceRequests=createEvidenceRequests(db);
  const onboarding=createOnboarding(db,options.onboardingClock);
  const ocr=createOCRReviewQueue(makeFixtureScan,db);
- const sessions=new Map<string,Session>(),limits=new Map<string,{start:number,count:number}>();
+ const sessions=new Map<string,BrowserSession>(),limits=new Map<string,{start:number,count:number}>();
  const throttle=(key:string,max:number)=>{
   const now=Date.now();let w=limits.get(key);if(!w||now-w.start>=60000){w={start:now,count:0};limits.set(key,w);}
   if(++w.count>max)throw new PortalError(429,'LOCAL_RATE_LIMIT');
@@ -227,12 +228,22 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
     const old=currentSession(req);if(old){sessions.delete(old.key);service.revoke(old.token);limits.delete(old.key);limits.delete(old.key+':action')}
     for(const [k,s] of sessions)if(s.expires<=Date.now()){sessions.delete(k);service.revoke(s.token);limits.delete(k);limits.delete(k+':action')}
     if(sessions.size>=32)throw new PortalError(429,'LOCAL_SESSION_LIMIT');
-    const p=PERSONAS[b.persona as keyof typeof PERSONAS],token=service.issueFixtureSession(p.user),key=randomBytes(32).toString('hex');sessions.set(key,{persona:p,token,expires:Date.now()+3600000});
-    send(res,200,{mode:p.mode,tenant_name:p.name},{'Set-Cookie':'ic_demo='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600'});return;
+    const p=PERSONAS[b.persona as keyof typeof PERSONAS],token=service.issueFixtureSession(p.user),key=randomBytes(32).toString('hex'),workspaceContext=randomBytes(24).toString('hex');sessions.set(key,{persona:p,token,expires:Date.now()+3600000,workspaceContext});
+    send(res,200,{mode:p.mode,tenant_name:p.name},{'Set-Cookie':'ic_demo='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600','X-ImportClose-Workspace':workspaceContext});return;
    }
    const s=currentSession(req);if(!s)throw new PortalError(401,'SIGN_IN_TO_FIXTURE');
    throttle(s.key,120);
    if(!route)throw new PortalError(404,'NOT_FOUND');
+   // Browser tabs share a cookie. A tab may still show an older tenant, so bind its app requests
+   // to the non-authoritative workspace context returned by its own login, before role or effects.
+   // Direct fixture HTTP clients retain cookie-only compatibility; a context is never authorization.
+   const context=req.headers['x-importclose-workspace'];
+   if(context!==undefined&&(typeof context!=='string'||context!==s.workspaceContext))throw new PortalError(401,'WORKSPACE_CONTEXT_CHANGED');
+   const resourceContext=url.searchParams.getAll('workspace_context');
+   if(resourceContext.length&&method==='GET'&&['/api/ocr/image','/api/review-exports/download'].includes(path)){
+    if(resourceContext.length!==1||resourceContext[0]!==s.workspaceContext)throw new PortalError(401,'WORKSPACE_CONTEXT_CHANGED');
+    url.searchParams.delete('workspace_context');
+   }
    if(route.access==='admin'&&s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
    if(route.access==='customer'&&s.persona.mode!=='customer')throw new PortalError(403,'CUSTOMER_FIXTURE_REQUIRED');
    checkQuery();
@@ -254,7 +265,7 @@ export function createPortal(preload=true,storageDir?:string,options:{scheduler?
     send(res,200,onboarding.change(s.persona.tenant,s.persona.user,action,b,()=>stage(s)));return;
    }
    if(method==='GET'&&path==='/api/dashboard'){send(res,200,dashboard(s));return;}
-   if(method==='POST'&&path==='/api/logout'){const b=await body(req);if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
+   if(method==='POST'&&path==='/api/logout'){const b=await body(req);active();if(!exact(b,[]))throw new PortalError(400,'UNEXPECTED_FIELDS');sessions.delete(s.key);service.revoke(s.token);limits.delete(s.key);limits.delete(s.key+':action');send(res,200,{ok:true},{'Set-Cookie':'ic_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'});return;}
    if(method==='GET'&&path==='/api/publications'){
     const publications=db.prepare(`SELECT p.id,p.as_of,p.created_ms,(SELECT sum(finding_count) FROM reconciliation_runs r WHERE r.tenant_id=p.tenant_id AND r.id IN(p.procurement_id,p.operations_id,p.customs_finance_id,p.cost_audit_id)) AS candidate_count FROM portal_publications p WHERE p.tenant_id=? ORDER BY p.id DESC LIMIT 50`).all(s.persona.tenant);
     const result=publications.map((p,i)=>({...p,current:i===0}));

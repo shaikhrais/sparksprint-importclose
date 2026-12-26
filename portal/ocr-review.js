@@ -118,7 +118,7 @@ function ocrReviewView(mode){
   if(models[0])models[0].section.classList.add('ocr-selected');
   image.onload=()=>{if(!canvas.isConnected)return;if(!ctx||image.naturalWidth!==r.width||image.naturalHeight!==r.height){sourceStatus.textContent='Image size mismatch. Approval disabled.';return}imageReady=true;sourceStatus.textContent='Digest-verified normalized source image';draw();update()};
   image.onerror=()=>{if(canvas.isConnected){sourceStatus.textContent='Scan unavailable. Approval disabled.';imageReady=false;update()}};
-  image.src='/api/ocr/image?dataset='+encodeURIComponent(doc.dataset)+'&digest='+encodeURIComponent(doc.review_digest);
+  image.src=scopedAsset('/api/ocr/image?dataset='+encodeURIComponent(doc.dataset)+'&digest='+encodeURIComponent(doc.review_digest));
  }
  root.load=loadQueue;return root;
 }

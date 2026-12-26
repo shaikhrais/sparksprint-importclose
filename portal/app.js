@@ -2,6 +2,12 @@
 const $=id=>document.getElementById(id);
 let data=null,view='overview',filter='all',busy=false;
 let opener=null,selectedLayer=null;
+let workspaceContext=null,workspaceEpoch=0;
+const hostedReplay=document.documentElement.dataset.hostedReplay==='true';
+let workspaceSignals=null;
+if(!hostedReplay&&typeof BroadcastChannel==='function'){try{workspaceSignals=new BroadcastChannel('importclose-synthetic-workspace');workspaceSignals.onmessage=e=>{if(e.data==='workspace-changed'&&workspaceContext){resetWorkspace();status('Workspace changed in another tab. Open your sample workspace again.');$('persona').focus()}}}catch{workspaceSignals=null}}
+const announceWorkspaceChange=()=>workspaceSignals?.postMessage('workspace-changed');
+function scopedAsset(path){if(hostedReplay)return path;if(!workspaceContext)throw Error('Open a sample workspace again.');return path+'&workspace_context='+encodeURIComponent(workspaceContext)}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const add=(p,...nodes)=>{p.append(...nodes);return p};
 const badge=(s,kind='')=>el('span',s,'pill '+kind);
@@ -13,7 +19,15 @@ const money=(minor,currency='CAD')=>{if(minor===null||minor===undefined)return '
 const num=x=>x===null||x===undefined?'Unknown':BigInt(x).toLocaleString('en-CA');
 const name=x=>data?.layers.find(l=>l[0]===x)?.[1]??x;
 const status=(msg='')=>{$('status').textContent=msg;$('status').classList.toggle('status-error',/^(Action failed|Workspace session expired|Evidence unavailable)/.test(msg))};
-async function api(path,method='GET',payload){const r=await fetch(path,{method,headers:method==='POST'?{'Content-Type':'application/json'}:undefined,body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();if(!r.ok){const e=Error(phrase(j.error));e.status=r.status;throw e}return j}
+async function api(path,method='GET',payload){
+ const epoch=workspaceEpoch,signIn=path==='/api/session',headers=method==='POST'?{'Content-Type':'application/json'}:{};
+ if(!hostedReplay&&!signIn){if(!workspaceContext){const e=Error('Open a sample workspace again.');e.status=401;throw e}headers['X-ImportClose-Workspace']=workspaceContext}
+ const r=await fetch(path,{method,headers,cache:'no-store',body:method==='POST'?JSON.stringify(payload??{}):undefined});const j=await r.json();
+ if(epoch!==workspaceEpoch)throw Error('Workspace changed before the response arrived.');
+ if(!r.ok){const e=Error(phrase(j.error));e.status=r.status;if(!hostedReplay&&r.status===401){resetWorkspace();status('Workspace session expired or changed. Open a sample workspace again.');$('persona').focus()}throw e}
+ if(signIn&&!hostedReplay){const context=r.headers.get('X-ImportClose-Workspace');if(!context||!/^[a-f0-9]{48}$/.test(context))throw Error('Workspace context unavailable. Open workspace again.');workspaceContext=context;announceWorkspaceChange()}
+ return j
+}
 function setBusy(v){busy=v;$('switch').disabled=v;$('persona').disabled=v;$('logout').disabled=v;$('refresh').disabled=v;$('workspace').setAttribute('aria-busy',String(v));document.querySelectorAll('[data-action]').forEach(b=>b.disabled=v||b.dataset.disabled==='true')}
 async function task(fn){if(busy)return;setBusy(true);try{await fn()}catch(e){if(e.status===401){resetWorkspace();status('Workspace session expired. Open a sample workspace again.');$('persona').focus()}else status('Action failed: '+e.message)}finally{setBusy(false)}}
 async function refresh(){data=await api('/api/dashboard');$('workspace').hidden=false;$('welcome').hidden=true;$('nav').hidden=false;$('jobs-nav').hidden=data.mode!=='admin';$('logout').hidden=false;$('mode').textContent=data.mode==='admin'?'Admin workspace':'Customer workspace';$('tenant').textContent=data.tenant_name;$('subtitle').textContent='Sample records · '+data.as_of;render()}
@@ -105,14 +119,14 @@ async function openIssue(f){
  $('detail').showModal();$('close').focus();
 }
 function resetWorkspace(){
- data=null;view='overview';filter='all';opener=null;selectedLayer=null;
+ workspaceContext=null;workspaceEpoch++;data=null;view='overview';filter='all';opener=null;selectedLayer=null;
  if($('detail').open)$('detail').close();
  $('detail-body').replaceChildren();$('detail-title').textContent='';
  $('workspace').hidden=true;$('nav').hidden=true;$('nav').classList.add('nav-collapsed');$('nav-toggle').setAttribute('aria-expanded','false');$('logout').hidden=true;$('welcome').hidden=false;
  $('content').replaceChildren();$('tenant').textContent='';$('page-title').textContent='';$('mode').textContent='';$('subtitle').textContent='';
 }
 $('switch').addEventListener('click',()=>task(async()=>{status('Opening selected sample workspace…');resetWorkspace();await api('/api/session','POST',{persona:$('persona').value});await refresh();changeView('overview');status('');$('page-title').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'})}));
-$('logout').addEventListener('click',()=>task(async()=>{await api('/api/logout','POST',{});resetWorkspace();status('Sample workspace closed.');$('persona').focus()}));
+$('logout').addEventListener('click',()=>task(async()=>{await api('/api/logout','POST',{});resetWorkspace();announceWorkspaceChange();status('Sample workspace closed.');$('persona').focus()}));
 $('refresh').addEventListener('click',()=>task(async()=>{await refresh();status('Report refreshed.')}));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{if(!busy){if(b.dataset.view==='issues')filter='all';if(b.dataset.view==='layers')selectedLayer=null;changeView(b.dataset.view)}}));
 $('close').addEventListener('click',()=>$('detail').close());
