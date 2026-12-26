@@ -118,10 +118,10 @@ test('W22 explicit persistent worker automatically polls opted-in schedule; v11 
  try{
   assert.throws(()=>createPortal(true,undefined,{scheduler:true}),/requires persistent/);
   p=await setup(true,join(dir,'store'),clock);
-  p.db.exec('DROP TABLE evidence_request_events; DROP TABLE evidence_requests; DROP TABLE onboarding_events; DROP TABLE reconcile_job_events; DROP TABLE reconcile_jobs; DROP TABLE reconcile_job_schedules; PRAGMA user_version=11');
+  p.db.exec('DROP TABLE pilot_scope_events; DROP TABLE evidence_request_events; DROP TABLE evidence_requests; DROP TABLE onboarding_events; DROP TABLE reconcile_job_events; DROP TABLE reconcile_jobs; DROP TABLE reconcile_job_schedules; PRAGMA user_version=11');
   await p.close();p=undefined;
   p=await setup(true,join(dir,'store'),clock,true);const a=await p.login('admin-a'),b=await p.login('admin-b');
-  assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,14);assert.equal((await p.list(a)).automatic_worker,true);assert.equal((await p.list(a)).schedule.enabled,false);
+  assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,15);assert.equal((await p.list(a)).automatic_worker,true);assert.equal((await p.list(a)).schedule.enabled,false);
   assert.equal((await p.call('/api/jobs/schedule',a,{expected_version:0,enabled:true,mode:'dry_run',interval_minutes:60,first_due_ms:clock.now})).status,200);
   const deadline=Date.now()+4000;let q;do{await new Promise(r=>setTimeout(r,75));q=await p.list(a)}while(q.jobs[0]?.state!=='succeeded'&&Date.now()<deadline);
   assert.equal(q.jobs[0].state,'succeeded');assert.equal(q.jobs[0].candidate_count,9);assert.equal((await p.list(b)).jobs.length,0);assert.equal(p.db.prepare('SELECT count(*) n FROM review_exports').get()?.n,0);

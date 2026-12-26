@@ -1,0 +1,44 @@
+name: ImportClose private pilot scope QA
+on:
+  push:
+    branches: [feat/private-pilot-scope-20261226]
+permissions:
+  contents: read
+concurrency:
+  group: importclose-pilot-scope-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture-qa:
+    if: github.repository == 'shaikhrais/sparksprint-importclose' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Existing synthetic fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
+          python -m pip install --disable-pip-version-check --no-input -r requirements-fixture.txt
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Exact candidate and isolated loopback browser plus full fixture regressions
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+          sudo unshare --net bash -c 'ip link set lo up; exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs env -i PATH="$3" HOME="$4" bash -c "npm run check && node qa/workspace-context-browser.mjs && node qa/pilot-scope-browser.mjs && node qa/portal-browser.mjs && node qa/static-preview-browser.mjs && npm test"' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME"
+      - name: Verify real production admission remains blocked
+        run: |
+          set +e
+          npm run readiness
+          code=$?
+          set -e
+          test "$code" -eq 2
