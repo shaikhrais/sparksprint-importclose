@@ -94,7 +94,7 @@ const schemas={
  ExportMetadata:envelope(exportFields,{duplicate:bool}),
  ExportItem:envelope({...exportFields,snapshot:domain}),
  TaskChange:envelope({version:id},{state:str,duplicate:bool}),
- Job:envelope({id,mode:jobMode,as_of:date,due_ms:epoch,source_sha256:digest,schedule_version:nullableId,skipped_slots:num,created_ms:epoch,version:id,state:str,attempt:num,max_attempts:num,available_ms:nullableId,lease_until_ms:nullableId,error_code:{type:['string','null']},candidate_count:nullableId,publication_id:nullableId},{duplicate:bool})
+ Job:envelope({id,mode:jobMode,as_of:date,due_ms:epoch,source_sha256:digest,schedule_version:nullableId,skipped_slots:num,created_ms:epoch,version:id,state:str,attempt:num,max_attempts:num,available_ms:nullableId,lease_until_ms:nullableId,error_code:{type:['string','null']},candidate_count:nullableId,publication_id:nullableId},{duplicate:bool,scope_version:id,scope_expires_ms:epoch,scope_fingerprint:digest})
 };
 export function openApiDocument(){
  const paths:Record<string,Record<string,unknown>>={};

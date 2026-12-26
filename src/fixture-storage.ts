@@ -39,7 +39,7 @@ export function validateFixtureStorage(db:DatabaseSync,strictOCR=true){
  validateEvidenceRequestStorage(db);
  validatePilotScopeStorage(db);
  if(Number(db.prepare('PRAGMA user_version').get()?.user_version)>=16&&db.prepare('SELECT 1 FROM controlled_portal_mode').get()){
-  for(const table of ['ocr_documents','ocr_import_links','reconcile_jobs','reconcile_job_schedules'])if(db.prepare('SELECT 1 FROM '+table+' LIMIT 1').get())throw Error('Unscoped work in controlled fixture storage');
+  for(const table of ['ocr_documents','ocr_import_links','reconcile_job_schedules'])if(db.prepare('SELECT 1 FROM '+table+' LIMIT 1').get())throw Error('Unscoped work in controlled fixture storage');
   for(const table of ['source_uploads','source_files','canonical_rows','portal_publications','review_exports']){
    if(db.prepare("SELECT 1 FROM "+table+" x WHERE NOT EXISTS(SELECT 1 FROM onboarding_events o WHERE o.tenant_id=x.tenant_id AND o.state='intake_verified') LIMIT 1").get())throw Error('Controlled fixture data without verified intake');
   }

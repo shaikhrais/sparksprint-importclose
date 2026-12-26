@@ -60,14 +60,15 @@ export function createOnboarding(db:DatabaseSync,clock=Date.now){
   const blocked=!!db.prepare('SELECT 1 FROM ocr_import_links WHERE tenant_id=? LIMIT 1').get(t);
   return {fixture_only:true,live_admission:false,mode:a===persona(t).admin?'admin':'customer',state:last?(expired?'expired':last.state):'not_started',version:last?.version??0,scope_sha256:last?.scope_sha??null,expires_ms:last?.expires_ms??null,fixture_as_of:'2026-12-23',scope:'read_only_fixture_reconciliation',source_mode:'bundled_csv_only',source_requirements:req,source_count:req.length,expected_rows:req.reduce((n,r)=>n+r.row_count,0),intake_ready:!!last&&!expired&&last.state==='accepted'&&!blocked,intake_blocked_by_ocr:blocked,intake_verified:!!last&&!expired&&last.state==='intake_verified',history:events(db,t).slice(-50).map(e=>({version:e.version,state:e.state,role:e.actor_id===persona(t).admin?'admin':'customer',created_ms:e.created_ms,expires_ms:e.expires_ms,scope_sha256:e.scope_sha,intake_sha256:e.intake_sha}))};
  }
- function assertCurrentIntake(t:string,a:string){
+ function currentIntakeBinding(t:string,a:string){
   actor(db,t,a);const p=persona(t);actor(db,t,p.customer,'customer');actor(db,t,p.admin,'admin');
   const last=latest(db,t),req=requirements(t),now=clock();
   if(!last||last.state!=='intake_verified'||!epoch(now)||now<last.created_ms||now>=last.expires_ms||last.scope_sha!==scopeHash(t,last.expires_ms,req))fail(409,'CONTROLLED_INTAKE_REQUIRED');
   if(db.prepare('SELECT 1 FROM ocr_import_links WHERE tenant_id=? LIMIT 1').get(t)||last.intake_sha!==receipt(db,t,req,true))fail(422,'CONTROLLED_INTAKE_INTEGRITY');
   validateOnboardingStorage(db);
-  return true;
+  return {onboarding_version:last.version,scope_sha:last.scope_sha,intake_sha:last.intake_sha!,expires_ms:last.expires_ms};
  }
+ function assertCurrentIntake(t:string,a:string){currentIntakeBinding(t,a);return true}
  function change(t:string,a:string,action:'propose'|'authorize'|'accept'|'intake'|'revoke',input:Record<string,unknown>,stage?:()=>unknown){
   actor(db,t,a,action==='authorize'||action==='revoke'?'customer':'admin');
   return transaction(db,()=>{
@@ -97,7 +98,7 @@ export function createOnboarding(db:DatabaseSync,clock=Date.now){
    return view(t,a);
   });
  }
- return {view,change,assertCurrentIntake};
+ return {view,change,assertCurrentIntake,currentIntakeBinding};
 }
 export function validateOnboardingStorage(db:DatabaseSync){
  if(Number(db.prepare('PRAGMA user_version').get()?.user_version)<13)return;

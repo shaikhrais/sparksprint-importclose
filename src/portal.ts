@@ -199,16 +199,15 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
   });
  }
  const jobs=createReconciliationJobs(db,(tenant,user,asOf)=>{
-  if(controlled)throw new JobBlocked('AUTHORIZATION_REVOKED');
   const p=[PERSONAS['admin-a'],PERSONAS['admin-b']].find(p=>p.tenant===tenant&&p.user===user);
   if(!p)throw new JobBlocked('AUTHORIZATION_REVOKED');
   let token:string;try{token=service.issueFixtureSession(user)}catch{throw new JobBlocked('AUTHORIZATION_REVOKED')}
   try{
    const r=reconcile({persona:p,token,expires:Date.now()+3600000},asOf);
    return {candidate_count:r.candidate_count,publication_id:publication(tenant)?.id??null};
-  }catch(e){if(e instanceof PortalError&&e.message==='PROMOTE_SAMPLE_FILES_FIRST')throw new JobBlocked('SOURCE_NOT_READY');throw e}
+  }catch(e){if(e instanceof PortalError&&e.message==='PROMOTE_SAMPLE_FILES_FIRST')throw new JobBlocked('SOURCE_NOT_READY');if(controlled&&e instanceof OnboardingError)throw new JobBlocked('AUTHORIZATION_REVOKED');throw e}
   finally{service.revoke(token)}
- },options.jobClock??Date.now);
+ },options.jobClock??Date.now,controlled?(tenant,user)=>{const scope=onboarding.currentIntakeBinding(tenant,user),sources=rows(tenant);if(sources.length!==DATASETS.length||sources.some(r=>!r.batch_id))throw new JobBlocked('SOURCE_NOT_READY');return scope}:undefined);
  if(preload)for(const p of [PERSONAS['admin-a'],PERSONAS['admin-b']]){
   const token=service.issueFixtureSession(p.user),s={persona:p,token,expires:Date.now()+3600000};try{if(!publication(p.tenant)){stage(s);promote(s);reconcile(s,DEMO_DATE)}}finally{service.revoke(token)}
  }
@@ -324,7 +323,7 @@ export function createPortal(preload=true,storageDir?:string,options:{controlled
     send(res,200,acknowledgeReviewExport(db,s.persona.tenant,s.persona.user,b.export_id,b.snapshot_sha256));return;
    }
    if(s.persona.mode!=='admin')throw new PortalError(403,'ADMIN_FIXTURE_REQUIRED');
-   if(controlled&&method==='POST'&&(path==='/api/stage'||path.startsWith('/api/ocr/')||path.startsWith('/api/jobs/')))throw new PortalError(409,'CONTROLLED_SCOPE_PATH_DISABLED');
+   if(controlled&&method==='POST'&&(path==='/api/stage'||path.startsWith('/api/ocr/')||path==='/api/jobs/schedule'))throw new PortalError(409,'CONTROLLED_SCOPE_PATH_DISABLED');
    if(method==='GET'&&path==='/api/jobs'){
     if([...url.searchParams.keys()].length)throw new PortalError(400,'UNEXPECTED_FIELDS');
     send(res,200,{...jobs.list(s.persona.tenant,s.persona.user),automatic_worker:!!options.scheduler});return;

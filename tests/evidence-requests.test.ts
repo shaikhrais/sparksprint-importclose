@@ -58,7 +58,7 @@ test('W09.B event write failure rolls back request and backup/restore preserves 
 });
 test('W09.B v13 migration preserves source and onboarding history; new request journal empty',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'ic-evidence-migration-'));let p:Awaited<ReturnType<typeof setup>>|undefined;
- try{p=await setup(join(dir,'store'));const count=p.db.prepare('SELECT count(*) n FROM reconciliation_findings').get();p.db.exec('DROP TABLE controlled_portal_mode; DROP TABLE pilot_scope_events; DROP TABLE evidence_request_events; DROP TABLE evidence_requests; PRAGMA user_version=13');await p.close();p=undefined;
-  p=await setup(join(dir,'store'));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,16);assert.deepEqual(p.db.prepare('SELECT count(*) n FROM reconciliation_findings').get(),count);assert.equal((await p.view(await p.login('admin-a'))).requests.length,0);
+ try{p=await setup(join(dir,'store'));const count=p.db.prepare('SELECT count(*) n FROM reconciliation_findings').get();p.db.exec('DROP TABLE controlled_job_scopes; DROP TABLE controlled_portal_mode; DROP TABLE pilot_scope_events; DROP TABLE evidence_request_events; DROP TABLE evidence_requests; PRAGMA user_version=13');await p.close();p=undefined;
+  p=await setup(join(dir,'store'));assert.equal(p.db.prepare('PRAGMA user_version').get()?.user_version,17);assert.deepEqual(p.db.prepare('SELECT count(*) n FROM reconciliation_findings').get(),count);assert.equal((await p.view(await p.login('admin-a'))).requests.length,0);
  }finally{if(p)await p.close();rmSync(dir,{recursive:true,force:true})}
 });

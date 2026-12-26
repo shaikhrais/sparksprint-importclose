@@ -94,3 +94,5 @@ Build a fresh synthetic static staging bundle locally using `node qa/build-stati
 W09.C protects the private browser workspace against stale cross-tab cookie context; W09.D adds the [fictional service scope and quote request/receipt](docs/W09-D-PILOT-SCOPE.md) on the Master service dashboard. Customer input, admin-entered sample CAD amounts, and acknowledgements are fixture-only and do not create a real offer, contract, charge or onboarding consent.
 
 W09.E adds a distinct [controlled private fixture mode](docs/W09-E-CONTROLLED-PORTAL.md), invoked with `node src/portal.ts --controlled`. No production admission or provider activation.
+
+W09.F supports [one-time manually processed jobs pinned to current approved fixture intake](docs/W09-F-CONTROLLED-JOBS.md); recurring schedule and automatic worker stay off.

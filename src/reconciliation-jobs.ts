@@ -12,6 +12,9 @@ type Schedule={tenant_id:string,version:number,enabled:number,mode:Mode,interval
 type Job={id:number,tenant_id:string,request_key:string,mode:Mode,as_of:string,due_ms:number,source_refs_json:string,source_sha:string,schedule_version:number|null,skipped_slots:number,created_by:string,created_ms:number};
 type Event={tenant_id:string,job_id:number,version:number,state:State,attempt:number,created_ms:number,available_ms:number|null,lease_until_ms:number|null,error_code:Code|null,candidate_count:number|null,publication_id:number|null};
 type Source={dataset:string,row_key:string,revision:number,source_id:string,source_row:number,source_sha:string,body_sha:string};
+type ScopeBinding={onboarding_version:number,scope_sha:string,intake_sha:string,expires_ms:number};
+type ScopedJob=ScopeBinding&{tenant_id:string,job_id:number,fingerprint:string};
+type ScopeReader=(tenant:string,actor:string)=>ScopeBinding;
 type Result={candidate_count:number,publication_id:number|null};
 type Run=(tenant:string,actor:string,asOf:string)=>Result;
 const SHA=(v:string)=>createHash('sha256').update(v).digest('hex'),MAX_ATTEMPTS=3,LEASE_MS=120000,MAX_PENDING=25,MAX_DELAY=7*86400000;
@@ -44,11 +47,22 @@ function append(db:DatabaseSync,j:Job,state:State,attempt:number,now:number,fiel
  const e:Event={tenant_id:j.tenant_id,job_id:j.id,version:Number(prior??0)+1,state,attempt,created_ms:now,available_ms:null,lease_until_ms:null,error_code:null,candidate_count:null,publication_id:null,...fields};
  db.prepare('INSERT INTO reconcile_job_events VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(e.tenant_id,e.job_id,e.version,e.state,e.attempt,e.created_ms,e.available_ms,e.lease_until_ms,e.error_code,e.candidate_count,e.publication_id);return e;
 }
-function view(db:DatabaseSync,j:Job){const e=event(db,j.tenant_id,j.id);return {id:j.id,mode:j.mode,as_of:j.as_of,due_ms:j.due_ms,source_sha256:j.source_sha,schedule_version:j.schedule_version,skipped_slots:j.skipped_slots,created_ms:j.created_ms,version:e.version,state:e.state,attempt:e.attempt,max_attempts:MAX_ATTEMPTS,available_ms:e.available_ms,lease_until_ms:e.lease_until_ms,error_code:e.error_code,candidate_count:e.candidate_count,publication_id:e.publication_id}}
-function insert(db:DatabaseSync,t:string,a:string,key:string,m:Mode,asOf:string,due:number,now:number,sv:number|null,skipped:number){
+const controlledMode=(db:DatabaseSync)=>Number(db.prepare('PRAGMA user_version').get()?.user_version)>=16&&!!db.prepare('SELECT 1 FROM controlled_portal_mode').get();
+function binding(db:DatabaseSync,j:Job){return db.prepare('SELECT * FROM controlled_job_scopes WHERE tenant_id=? AND job_id=?').get(j.tenant_id,j.id) as unknown as ScopedJob|undefined}
+function fingerprint(j:Job,b:ScopeBinding){
+ return SHA(JSON.stringify({schema:1,tenant_id:j.tenant_id,job_id:j.id,request_key:j.request_key,created_by:j.created_by,created_ms:j.created_ms,due_ms:j.due_ms,mode:j.mode,as_of:j.as_of,source_sha:j.source_sha,onboarding_version:b.onboarding_version,scope_sha:b.scope_sha,intake_sha:b.intake_sha,expires_ms:b.expires_ms}));
+}
+function scopeIntegrity(db:DatabaseSync,j:Job,b:ScopedJob){
+ const historical=db.prepare("SELECT created_ms,scope_sha,intake_sha,expires_ms FROM onboarding_events WHERE tenant_id=? AND version=? AND state='intake_verified'").get(j.tenant_id,b.onboarding_version);
+ return !!historical&&b.tenant_id===j.tenant_id&&b.job_id===j.id&&j.schedule_version===null&&id(b.onboarding_version)&&epoch(b.expires_ms)&&hash(b.scope_sha)&&hash(b.intake_sha)&&b.scope_sha===historical.scope_sha&&b.intake_sha===historical.intake_sha&&b.expires_ms===historical.expires_ms&&j.created_ms>=Number(historical.created_ms)&&j.created_ms<b.expires_ms&&j.due_ms>=Number(historical.created_ms)&&j.due_ms<b.expires_ms&&b.fingerprint===fingerprint(j,b);
+}
+function view(db:DatabaseSync,j:Job){const e=event(db,j.tenant_id,j.id),b=binding(db,j);return {id:j.id,mode:j.mode,as_of:j.as_of,due_ms:j.due_ms,source_sha256:j.source_sha,schedule_version:j.schedule_version,skipped_slots:j.skipped_slots,created_ms:j.created_ms,version:e.version,state:e.state,attempt:e.attempt,max_attempts:MAX_ATTEMPTS,available_ms:e.available_ms,lease_until_ms:e.lease_until_ms,error_code:e.error_code,candidate_count:e.candidate_count,publication_id:e.publication_id,...(b?{scope_version:b.onboarding_version,scope_expires_ms:b.expires_ms,scope_fingerprint:b.fingerprint}:{})}}
+function insert(db:DatabaseSync,t:string,a:string,key:string,m:Mode,asOf:string,due:number,now:number,sv:number|null,skipped:number,scope?:ScopeBinding){
  if(activeJobs(db,t).length>=MAX_PENDING)fail(409,'JOB_QUEUE_LIMIT');
  const src=capture(db,t),j=Number(db.prepare('INSERT INTO reconcile_jobs(tenant_id,request_key,mode,as_of,due_ms,source_refs_json,source_sha,schedule_version,skipped_slots,created_by,created_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(t,key,m,asOf,due,src.json,src.sha,sv,skipped,a,now).lastInsertRowid);
- const row=job(db,t,j);append(db,row,'queued',0,now,{available_ms:due});return row;
+ const row=job(db,t,j);
+ if(scope)db.prepare('INSERT INTO controlled_job_scopes VALUES(?,?,?,?,?,?,?)').run(t,j,scope.onboarding_version,scope.scope_sha,scope.intake_sha,scope.expires_ms,fingerprint(row,scope));
+ append(db,row,'queued',0,now,{available_ms:due});return row;
 }
 const scheduleView=(s:Schedule|undefined)=>s?{version:s.version,enabled:s.enabled===1,mode:s.mode,interval_minutes:s.interval_minutes,first_due_ms:s.first_due_ms,created_ms:s.created_ms}:{version:0,enabled:false,mode:'dry_run',interval_minutes:60,first_due_ms:null,created_ms:null};
 function publicationMatches(db:DatabaseSync,j:Job,publicationId:number,count:number){
@@ -63,21 +77,34 @@ function retryEvent(db:DatabaseSync,j:Job,e:Event,code:Code,now:number){
  const retry=(code==='PROCESSING_ERROR'||code==='LEASE_EXPIRED')&&e.attempt<MAX_ATTEMPTS;
  return append(db,j,retry?'retry_wait':'failed',e.attempt,now,{error_code:code,...(retry?{available_ms:now+(e.attempt===1?60000:300000)}:{})});
 }
-export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now){
+export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now,readScope?:ScopeReader){
+ const scoped=controlledMode(db);
+ if(scoped!==!!readScope)throw Error('Controlled job policy must match persistent fixture mode');
+ function requireCurrent(t:string,a:string):ScopeBinding{
+  try{const b=readScope!(t,a),latest=db.prepare('SELECT version,state,scope_sha,intake_sha,expires_ms FROM onboarding_events WHERE tenant_id=? ORDER BY version DESC LIMIT 1').get(t);if(!id(b.onboarding_version)||!hash(b.scope_sha)||!hash(b.intake_sha)||!epoch(b.expires_ms)||clock()>=b.expires_ms||!latest||latest.state!=='intake_verified'||latest.version!==b.onboarding_version||latest.scope_sha!==b.scope_sha||latest.intake_sha!==b.intake_sha||latest.expires_ms!==b.expires_ms)throw Error();return b}
+  catch{fail(409,'CONTROLLED_JOB_SCOPE_REQUIRED')}
+ }
+ function scopeMatches(j:Job){
+  if(!scoped)return true;
+  const b=binding(db,j);if(!b||!scopeIntegrity(db,j,b)||clock()>=b.expires_ms)return false;
+  try{const current=requireCurrent(j.tenant_id,j.created_by);return current.onboarding_version===b.onboarding_version&&current.scope_sha===b.scope_sha&&current.intake_sha===b.intake_sha&&current.expires_ms===b.expires_ms}catch{return false}
+ }
  function list(t:string,a:string){actor(db,t,a);return {fixture_only:true,server_ms:clock(),schedule:scheduleView(schedule(db,t)),jobs:(db.prepare('SELECT * FROM reconcile_jobs WHERE tenant_id=? ORDER BY id DESC LIMIT 50').all(t) as unknown as Job[]).map(j=>view(db,j)),pending:activeJobs(db,t).length}}
  function enqueue(t:string,a:string,input:Record<string,unknown>){
   actor(db,t,a);const now=clock(),{request_id,mode:m,as_of:asOf,due_ms:due}=input;
   if(!uuid(request_id)||!mode(m)||typeof asOf!=='string'||!validCell('date',asOf)||!epoch(due))fail(400,'INVALID_JOB_REQUEST');
   return transaction(db,()=>{
+   const scope=scoped?requireCurrent(t,a):undefined;
+   if(scope){const approved=db.prepare('SELECT created_ms FROM onboarding_events WHERE tenant_id=? AND version=?').get(t,scope.onboarding_version);if(!approved||now<Number(approved.created_ms)||due<Number(approved.created_ms)||due>=scope.expires_ms)fail(409,'CONTROLLED_JOB_DUE_OUTSIDE_SCOPE')}
    const prior=db.prepare('SELECT * FROM reconcile_jobs WHERE tenant_id=? AND request_key=?').get(t,request_id) as unknown as Job|undefined;
-   if(prior){if(prior.mode!==m||prior.as_of!==asOf||prior.due_ms!==due)fail(409,'JOB_REQUEST_CONFLICT');return {...view(db,prior),duplicate:true}}
+   if(prior){if(prior.mode!==m||prior.as_of!==asOf||prior.due_ms!==due||!scopeMatches(prior))fail(409,'JOB_REQUEST_CONFLICT');return {...view(db,prior),duplicate:true}}
    // An immediate request may arrive slightly after the displayed server time.
    if(due<now-300000||due>now+MAX_DELAY)fail(400,'JOB_DUE_RANGE');
-   return {...view(db,insert(db,t,a,request_id,m,asOf,due,now,null,0)),duplicate:false};
+   return {...view(db,insert(db,t,a,request_id,m,asOf,due,now,null,0,scope)),duplicate:false};
   });
  }
  function configure(t:string,a:string,input:Record<string,unknown>){
-  actor(db,t,a);const now=clock(),{expected_version:v,enabled,mode:m,interval_minutes:interval,first_due_ms:due}=input;
+  actor(db,t,a);if(scoped)fail(409,'CONTROLLED_RECURRING_DISABLED');const now=clock(),{expected_version:v,enabled,mode:m,interval_minutes:interval,first_due_ms:due}=input;
   if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||typeof enabled!=='boolean'||!mode(m)||(interval!==60&&interval!==1440)||!epoch(due))fail(400,'INVALID_SCHEDULE');
   return transaction(db,()=>{
    const prev=schedule(db,t);if((prev?.version??0)!==v)fail(409,'STALE_SCHEDULE_VERSION');
@@ -88,7 +115,7 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
   });
  }
  function materialize(t:string,a:string){
-  actor(db,t,a);const now=clock();
+  actor(db,t,a);if(scoped)return null;const now=clock();
   return transaction(db,()=>{
    const s=schedule(db,t);if(!s?.enabled||s.first_due_ms>now)return null;
    const step=s.interval_minutes*60000,slot=s.first_due_ms+Math.floor((now-s.first_due_ms)/step)*step;
@@ -104,12 +131,14 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
   return transaction(db,()=>{
    for(const j of activeJobs(db,t)){
     const e=event(db,t,j.id);if(e.state!=='running')continue;
-    if(e.lease_until_ms!>now)return null;retryEvent(db,j,e,'LEASE_EXPIRED',now);
+    if(e.lease_until_ms!>now)return null;retryEvent(db,j,e,scopeMatches(j)?'LEASE_EXPIRED':'AUTHORIZATION_REVOKED',now);
    }
    const chosen=activeJobs(db,t).map(j=>({j,e:event(db,t,j.id)})).find(({e})=>(e.state==='queued'||e.state==='retry_wait')&&e.available_ms!<=now);
    if(!chosen)return null;
    const {j,e}=chosen;if(e.attempt>=MAX_ATTEMPTS)fail(422,'INVALID_JOB_ATTEMPT');
-   return {job_id:j.id,version:append(db,j,'running',e.attempt+1,now,{lease_until_ms:now+LEASE_MS}).version};
+   const deniedCode:Code|null=!scopeMatches(j)?'AUTHORIZATION_REVOKED':scoped&&capture(db,t).sha!==j.source_sha?'STALE_SOURCE_SNAPSHOT':null,claimed=append(db,j,'running',e.attempt+1,now,{lease_until_ms:now+LEASE_MS});
+   if(deniedCode){const denied=retryEvent(db,j,claimed,deniedCode,now);return {job_id:j.id,version:denied.version}}
+   return {job_id:j.id,version:claimed.version};
   });
  }
  function execute(t:string,a:string,claimRef:{job_id:number,version:number}){
@@ -118,7 +147,7 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
   try{
    return transaction(db,()=>{
     const e=event(db,t,j.id);if(e.version!==claimRef.version||e.state!=='running'||e.lease_until_ms!<=clock())throw new JobBlocked('LEASE_EXPIRED');
-    if(!eligible(db,t,j.created_by))throw new JobBlocked('AUTHORIZATION_REVOKED');
+    if(!eligible(db,t,j.created_by)||!scopeMatches(j))throw new JobBlocked('AUTHORIZATION_REVOKED');
     if(capture(db,t).sha!==j.source_sha)throw new JobBlocked('STALE_SOURCE_SNAPSHOT');
     const pub=db.prepare('SELECT as_of FROM portal_publications WHERE tenant_id=? ORDER BY id DESC LIMIT 1').get(t);
     if(j.mode==='publish_sample'&&pub&&String(pub.as_of)>j.as_of)throw new JobBlocked('STALE_REPORT_DATE');
@@ -129,7 +158,8 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
      result={candidate_count:result.candidate_count,publication_id:null};
     }else result=run(t,j.created_by,j.as_of);
     if(!Number.isSafeInteger(result.candidate_count)||result.candidate_count<0||(j.mode==='publish_sample'&&(!id(result.publication_id)||!publicationMatches(db,j,result.publication_id,result.candidate_count))))throw Error('Invalid worker result');
-    append(db,j,'succeeded',e.attempt,clock(),result);return view(db,j);
+    const finished=clock();if(!scopeMatches(j)||scoped&&finished>=binding(db,j)!.expires_ms)throw new JobBlocked('AUTHORIZATION_REVOKED');
+    append(db,j,'succeeded',e.attempt,finished,result);return view(db,j);
    });
   }catch(err){
    // All reconciliation writes, including exception events/publication, rolled back. Persist only a sanitized failure.
@@ -148,7 +178,7 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
    if(action==='cancel'){
     if(!['queued','retry_wait'].includes(e.state))fail(409,'JOB_NOT_CANCELLABLE');append(db,j,'cancelled',e.attempt,clock());
    }else{
-    if(e.state!=='retry_wait'||e.attempt>=MAX_ATTEMPTS)fail(409,'JOB_NOT_RETRYABLE');
+    if(e.state!=='retry_wait'||e.attempt>=MAX_ATTEMPTS||!scopeMatches(j))fail(409,'JOB_NOT_RETRYABLE');
     append(db,j,'retry_wait',e.attempt,clock(),{available_ms:clock(),error_code:e.error_code});
    }
    return view(db,j);
@@ -160,8 +190,13 @@ export function createReconciliationJobs(db:DatabaseSync,run:Run,clock=Date.now)
 export function validateReconciliationJobStorage(db:DatabaseSync){
  if(Number(db.prepare('PRAGMA user_version').get()?.user_version)<12)return;
  const schedules=db.prepare('SELECT * FROM reconcile_job_schedules ORDER BY tenant_id,version').all() as unknown as Schedule[],versions=new Map<string,number>();
+ const hasBinding=Number(db.prepare('PRAGMA user_version').get()?.user_version)>=17,scoped=controlledMode(db);
+ if(scoped&&schedules.length)fail(422,'CONTROLLED_RECURRING_DISABLED');
+ if(hasBinding&&!scoped&&db.prepare('SELECT 1 FROM controlled_job_scopes LIMIT 1').get())fail(422,'CONTROLLED_JOB_MODE_MISMATCH');
  for(const s of schedules){if(ADMINS[s.tenant_id as Tenant]!==s.created_by||s.version!==(versions.get(s.tenant_id)??0)+1||!epoch(s.first_due_ms)||!epoch(s.created_ms))fail(422,'INVALID_JOB_SCHEDULE');versions.set(s.tenant_id,s.version)}
  for(const j of db.prepare('SELECT * FROM reconcile_jobs ORDER BY id').all() as unknown as Job[]){
+  const b=hasBinding?binding(db,j):undefined;
+  if(scoped&&(!b||!scopeIntegrity(db,j,b)))fail(422,'CONTROLLED_JOB_SCOPE_INTEGRITY');
   if(ADMINS[j.tenant_id as Tenant]!==j.created_by||!validCell('date',j.as_of)||!hash(j.source_sha)||SHA(j.source_refs_json)!==j.source_sha||!epoch(j.due_ms)||!epoch(j.created_ms))fail(422,'JOB_SNAPSHOT_INTEGRITY');
   if(j.schedule_version===null?!uuid(j.request_key):j.request_key!=='schedule:'+j.schedule_version+':'+j.due_ms)fail(422,'JOB_REQUEST_INTEGRITY');
   if(j.schedule_version!==null){
@@ -184,6 +219,7 @@ export function validateReconciliationJobStorage(db:DatabaseSync){
     if(!permitted[p.state].includes(e.state)||e.attempt!==(p.attempt+(e.state==='running'?1:0)))fail(422,'JOB_EVENT_INTEGRITY');
    }
    if(e.state==='running'&&e.lease_until_ms!==e.created_ms+LEASE_MS||e.state==='retry_wait'&&(e.attempt>=MAX_ATTEMPTS||!['PROCESSING_ERROR','LEASE_EXPIRED'].includes(e.error_code!))||e.state==='succeeded'&&(j.mode==='dry_run'?e.publication_id!==null:e.publication_id===null))fail(422,'JOB_EVENT_INTEGRITY');
+   if(b&&e.state==='succeeded'&&e.created_ms>=b.expires_ms)fail(422,'CONTROLLED_JOB_EXPIRED_SUCCESS');
    if(e.publication_id!==null&&!publicationMatches(db,j,e.publication_id,e.candidate_count!))fail(422,'JOB_PUBLICATION_INTEGRITY');
   }
  }
