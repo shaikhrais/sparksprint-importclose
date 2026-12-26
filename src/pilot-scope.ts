@@ -100,10 +100,12 @@ function viewOf(db:DatabaseSync,t:string,role:Role,duplicate=false){
  return {fixture_only:true,live_admission:false,commercial_commitment:false,mode:role,version:previous?.version??0,state:previous?.state??'not_started',scope:previous?.scope??null,quote:previous?.quote??null,history:events.slice(-50).map(e=>({version:e.version,action:e.action,state:e.state,role:roleFor(e.action),created_ms:e.created_ms,scope_sha256:JSON.parse(e.scope_json).scope_sha256,quote_sha256:e.quote_json?JSON.parse(e.quote_json).quote_sha256:null})),...(duplicate?{duplicate:true}:{})};
 }
 export function createPilotScope(db:DatabaseSync,clock:()=>number=Date.now){
- function view(t:string,a:string){return viewOf(db,t,guard(db,t,a))}
+ // Membership and event state share a transaction boundary: a separate SQLite
+ // connection cannot commit revocation between the permission read and append/replay.
+ function view(t:string,a:string){return transaction(db,()=>viewOf(db,t,guard(db,t,a)))}
  function change(t:string,a:string,action:Action,input:unknown){
-  const role=guard(db,t,a,roleFor(action)),payload=normalize(action,input);
   return transaction(db,()=>{
+   const role=guard(db,t,a,roleFor(action)),payload=normalize(action,input);
    const {events,previous}=read(db,t),prior=events.find(e=>e.request_id===payload.request_id);
    if(prior){if(prior.action!==action||prior.actor_id!==a||prior.payload_json!==JSON.stringify(payload))fail(409,'PILOT_SCOPE_REQUEST_CONFLICT');return viewOf(db,t,role,true)}
    const next=transition(action,payload,previous,clock());
