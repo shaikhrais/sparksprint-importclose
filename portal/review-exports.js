@@ -26,7 +26,7 @@ function reviewExportView(mode){
  }
  const formatDate=ms=>new Date(ms).toLocaleString('en-CA',{timeZone:'America/Toronto',dateStyle:'medium',timeStyle:'short'});
  function download(id,format,label){
-  const a=el('a',label,'secondary export-download');a.href='/api/review-exports/download?id='+encodeURIComponent(id)+'&format='+format;a.download='';return a;
+  const a=el('a',label,'secondary export-download');a.href=scopedAsset('/api/review-exports/download?id='+encodeURIComponent(id)+'&format='+format);a.download='';return a;
  }
  root.load=async()=>{
   root.replaceChildren(panel('Review reports',el('p','Loading approved sample reports…')));
