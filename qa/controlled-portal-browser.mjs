@@ -25,8 +25,15 @@ try{
  await act(a,'Stage and verify approved sample files','/api/onboarding/intake');await a.getByText('intake verified',{exact:true}).first().waitFor();
  await nav(a,'Data workflow');assert.equal(await a.getByRole('button',{name:'1. Stage 16 sample files',exact:true}).isDisabled(),true);
  await act(a,'2. Approve mappings & promote','/api/promote');await act(a,'3. Run reconciliation','/api/reconcile');
+ await nav(a,'Reconciliation jobs');await a.getByText('Only one-time approved fixture jobs are allowed. No recurring schedule or automatic worker.',{exact:true}).waitFor();
+ assert.equal(await a.getByRole('button',{name:'Enable schedule',exact:true}).count(),0);
+ await act(a,'Queue reconciliation','/api/jobs/enqueue');await a.getByText(/Scope fingerprint:/).first().waitFor();
+ await act(a,'Process one due job','/api/jobs/tick');await a.getByText('succeeded',{exact:true}).first().waitFor();
+ await act(a,'Queue reconciliation','/api/jobs/enqueue');await a.getByText('queued',{exact:true}).first().waitFor();
+ await nav(a,'Data workflow');
  await customer.getByRole('button',{name:'Refresh',exact:true}).click();await act(customer,'Revoke sample scope','/api/onboarding/revoke');
  await a.getByRole('button',{name:'Refresh',exact:true}).click();await a.getByText('Complete or renew the accepted sample onboarding before promotion or reconciliation.',{exact:true}).waitFor();assert.equal(await a.getByRole('button',{name:'3. Run reconciliation',exact:true}).isDisabled(),true);
- await nav(a,'Reconciliation jobs');await a.getByText('OCR and scheduled processing are unavailable in this CSV-only approved fixture mode.',{exact:true}).waitFor();
- assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS: separate admin/customer browser approval, gated manual processing, revocation and unscoped schedule denial.');
+ await nav(a,'Reconciliation jobs');await a.getByText('Only one-time approved fixture jobs are allowed. No recurring schedule or automatic worker.',{exact:true}).waitFor();assert.equal(await a.getByRole('button',{name:'Queue reconciliation',exact:true}).isDisabled(),true);
+ await act(a,'Process one due job','/api/jobs/tick');await a.getByText('failed',{exact:true}).first().waitFor();await a.getByText('Result: AUTHORIZATION REVOKED',{exact:true}).waitFor();
+ assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('PASS: separate admin/customer browser approval, gated manual processing, one-time scoped jobs, revoked job denial and unscoped schedule denial.');
 }finally{await browser.close();if(portal)await portal.close();rmSync(dir,{recursive:true,force:true})}

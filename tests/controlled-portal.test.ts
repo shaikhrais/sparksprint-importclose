@@ -31,7 +31,8 @@ test('controlled fixture requires distinct durable store and active, exact appro
   const n=(table:string,t=A)=>Number(p!.db.prepare('SELECT count(*) n FROM '+table+' WHERE tenant_id=?').get(t)?.n);
   async function approve(version:number){let q=(await call('/api/onboarding/propose',a,{expected_version:version})).json;q=(await call('/api/onboarding/authorize',c,{...scoped(q),confirm:true})).json;return (await call('/api/onboarding/accept',a,{...scoped(q),confirm:true})).json}
   assert.equal((await call('/api/dashboard',a)).json.controlled_intake_required,true);
-  for(const [path,body] of [['/api/stage',{}],['/api/promote',{}],['/api/reconcile',{as_of:date}],['/api/ocr/prepare',{dataset:'invoices'}],['/api/ocr/import',{as_of:date}],['/api/jobs/tick',{}],['/api/jobs/enqueue',{}],['/api/review-exports/release',{publication_id:1,approval_sha256:'a'.repeat(64)}]] as const)assert.equal((await call(path,a,body)).status,409,path);
+  for(const [path,body] of [['/api/stage',{}],['/api/promote',{}],['/api/reconcile',{as_of:date}],['/api/ocr/prepare',{dataset:'invoices'}],['/api/ocr/import',{as_of:date}],['/api/jobs/schedule',{}],['/api/review-exports/release',{publication_id:1,approval_sha256:'a'.repeat(64)}]] as const)assert.equal((await call(path,a,body)).status,409,path);
+  assert.equal((await call('/api/jobs/tick',a,{})).json.processed,null);
   assert.equal(n('source_uploads'),0);assert.equal(n('canonical_rows'),0);assert.equal(n('portal_publications'),0);
   const accepted=await approve(0);assert.equal(accepted.state,'accepted');
   assert.equal((await call('/api/promote',a,{})).status,409);
